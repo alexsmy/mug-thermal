@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1117">
+  <meta name="description" content="Интерактивный симулятор теплообмена: как горячая вода нагревает кружку, кофе или чай и как они остывают во времени.">
+  <title>Термика кружки — симулятор заваривания и остывания</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+          <path d="M7 11h15v8.5A5.5 5.5 0 0 1 16.5 25h-4A5.5 5.5 0 0 1 7 19.5V11Z" stroke="currentColor" stroke-width="2"/>
+          <path d="M22 13.5h1.8a3.2 3.2 0 0 1 0 6.4H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M12 8c0-1.4 1.2-1.7 1.2-3M16 8c0-1.4 1.2-1.7 1.2-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <div>
+        <p class="eyebrow">Теплофизика наглядно</p>
+        <h1>Термика кружки</h1>
+      </div>
+    </div>
+    <p class="tagline">Что происходит с кружкой и напитком, когда вы льёте горячую воду: нагрев, перемешивание, потери тепла и остывание — в градусах и во времени.</p>
+  </header>
+
+  <main class="layout">
+    <div class="col col-visual">
+
+      <section class="card scene-card" id="sceneCard" aria-labelledby="sceneTitle">
+        <h2 class="sr-only" id="sceneTitle">Псевдо-3D разрез кружки</h2>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="sceneCanvas" width="760" height="600" role="img"
+            aria-label="Разрез кружки: цвет стенок, дна и слоёв жидкости показывает температуру в градусах Цельсия. Наведите или коснитесь зоны, чтобы увидеть точное значение."></canvas>
+          <div class="zone-tooltip" id="zoneTooltip" hidden>
+            <span class="zone-tooltip__title" id="tooltipTitle"></span>
+            <span class="zone-tooltip__temp" id="tooltipTemp"></span>
+            <span class="zone-tooltip__detail" id="tooltipDetail"></span>
+          </div>
+          <div class="heat-legend" aria-hidden="true">
+            <span class="heat-legend__label">Температура, °C</span>
+            <div class="heat-legend__bar"></div>
+            <div class="heat-legend__ticks">
+              <span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport" role="group" aria-label="Управление опытом">
+          <div class="transport__status">
+            <span class="phase-badge" id="phaseBadge" data-phase="ready">Готово к заливке</span>
+            <span class="timer" id="timer" aria-label="Время опыта">0:00</span>
+          </div>
+          <div class="transport__controls">
+            <button class="btn btn-ghost btn-small" id="pauseBtn" type="button" disabled>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 4.5v11M14 4.5v11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span id="pauseLabel">Пауза</span>
+            </button>
+            <div class="segmented" role="group" aria-label="Ускорение времени">
+              <button class="segmented__btn is-active" type="button" data-speed="1" aria-pressed="true" disabled>×1</button>
+              <button class="segmented__btn" type="button" data-speed="10" aria-pressed="false" disabled>×10</button>
+              <button class="segmented__btn" type="button" data-speed="60" aria-pressed="false" disabled>×60</button>
+            </div>
+            <button class="btn btn-ghost btn-small" id="resetBtn" type="button" disabled>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4M4.5 4.5v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Сброс
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="readout-grid" aria-label="Температуры ключевых зон" aria-live="off">
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#ffcf4a"></span>
+          <span class="readout__label">Верх жидкости</span>
+          <strong class="readout__value" id="topTemp">—</strong>
+          <span class="readout__sub" id="topSub">жидкости пока нет</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#ff7b54"></span>
+          <span class="readout__label">Низ жидкости</span>
+          <strong class="readout__value" id="bottomTemp">—</strong>
+          <span class="readout__sub" id="bottomSub">у дна кружки</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#5cc8ff"></span>
+          <span class="readout__label">Стенка</span>
+          <strong class="readout__value" id="wallTemp">21°</strong>
+          <span class="readout__sub" id="wallSub">среднее по 8 зонам</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#c59bff"></span>
+          <span class="readout__label">Дно</span>
+          <strong class="readout__value" id="baseTemp">21°</strong>
+          <span class="readout__sub" id="baseSub">без содержимого</span>
+        </article>
+      </section>
+
+      <article class="card chart-card" aria-labelledby="chartTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Хронология</p>
+            <h2 id="chartTitle">Температура во времени</h2>
+          </div>
+          <div class="chart-legend" id="chartLegend" aria-label="Обозначения линий">
+            <span class="chart-legend__item"><i style="--sw:#ffcf4a"></i>Верх <b id="legendTopVal">—</b></span>
+            <span class="chart-legend__item"><i style="--sw:#ff7b54"></i>Низ <b id="legendBottomVal">—</b></span>
+            <span class="chart-legend__item"><i style="--sw:#5cc8ff"></i>Стенка <b id="legendWallVal">—</b></span>
+            <span class="chart-legend__item" id="legendSolid"><i style="--sw:#c59bff"></i>Наполнитель <b id="legendSolidVal">—</b></span>
+            <span class="chart-legend__item chart-legend__item--room"><i style="--sw:#8e9aa8"></i>Комната</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chartCanvas" width="760" height="280" role="img" aria-label="График температур верхнего и нижнего слоёв жидкости, стенки и наполнителя от времени."></canvas>
+        </div>
+      </article>
+    </div>
+
+    <aside class="col col-controls" aria-label="Параметры и итоги">
+      <section class="card setup-card" id="setupCard" aria-labelledby="setupTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Эксперимент</p>
+            <h2 id="setupTitle">Параметры заливки</h2>
+          </div>
+        </div>
+
+        <fieldset class="setup-fields" id="setupFields">
+          <legend class="sr-only">Наполнение и условия опыта</legend>
+
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label" id="presetLabel">Что в кружке</span>
+            </div>
+            <div class="chip-grid chip-grid--presets" id="presetChips" role="radiogroup" aria-labelledby="presetLabel"></div>
+            <p class="info-line" id="presetNote"></p>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="waterTemp">Температура воды</label>
+              <output class="field-value" id="waterTempOut" for="waterTemp">93 °C</output>
+            </div>
+            <input class="range" type="range" id="waterTemp" min="40" max="100" step="1" value="93">
+            <div class="range-scale"><span>40°</span><span>70°</span><span>100°</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="waterVolume">Объём горячей воды</label>
+              <output class="field-value" id="waterVolumeOut" for="waterVolume">350 мл</output>
+            </div>
+            <input class="range" type="range" id="waterVolume" min="50" max="350" step="5" value="350">
+            <div class="range-scale"><span>50 мл</span><span id="volumeMaxHint">макс. 355 мл</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="flow">Скорость струи</label>
+              <output class="field-value" id="flowOut" for="flow">15 мл/с</output>
+            </div>
+            <input class="range" type="range" id="flow" min="5" max="40" step="5" value="15">
+            <div class="range-scale"><span>5 мл/с</span><span id="pourTimeHint">заливка ≈ 23 с</span><span>40 мл/с</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label" id="materialLabel">Материал кружки</span>
+            </div>
+            <div class="chip-grid chip-grid--materials" id="materialChips" role="radiogroup" aria-labelledby="materialLabel"></div>
+            <p class="info-line info-line--mono" id="materialNote"></p>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="wallThickness">Толщина стенки</label>
+                <output class="field-value" id="wallThicknessOut" for="wallThickness">4 мм</output>
+              </div>
+              <input class="range" type="range" id="wallThickness" min="2" max="8" step="0.5" value="4">
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="roomTemp">Температура в комнате</label>
+                <output class="field-value" id="roomTempOut" for="roomTemp">21 °C</output>
+              </div>
+              <input class="range" type="range" id="roomTemp" min="15" max="30" step="1" value="21">
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="setup-footer">
+          <button class="btn btn-primary" id="startBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3.5c3.2 4 5.5 6.7 5.5 10a5.5 5.5 0 0 1-11 0c0-3.3 2.3-6 5.5-10Z" fill="currentColor"/></svg>
+            Залить воду
+          </button>
+          <p class="hint" id="setupHint">Параметры фиксируются на время опыта. Вернуть настройки — кнопка «Сброс».</p>
+        </div>
+      </section>
+
+      <section class="card summary-card" aria-labelledby="summaryTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Что происходит сейчас</p>
+            <h2 id="summaryTitle">Тепловой баланс</h2>
+          </div>
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-item__label">Средняя температура</span>
+            <strong class="summary-item__value" id="bulkTemp">—</strong>
+            <span class="summary-item__sub" id="bulkSub">жидкость и содержимое</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Скорость изменения</span>
+            <strong class="summary-item__value" id="rateTemp">—</strong>
+            <span class="summary-item__sub">минус — остывает, плюс — нагревается</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Тепло в кружке</span>
+            <strong class="summary-item__value" id="mugHeat">0,0 кДж</strong>
+            <span class="summary-item__sub" id="mugHeatSub">стенки, дно и наполнитель</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Ушло в комнату</span>
+            <strong class="summary-item__value" id="heatLost">0,0 кДж</strong>
+            <span class="summary-item__sub" id="heatLostSub">конвекция, излучение, испарение</span>
+          </div>
+        </div>
+
+        <div class="pour-result" id="pourResult" data-state="idle">
+          <span class="pour-result__mark" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16"><path d="M4.5 10.5 8.3 14l7.2-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <strong id="pourResultTitle">Итог заливки</strong>
+            <p id="pourResultText">Появится, когда вся вода окажется в кружке.</p>
+          </div>
+        </div>
+        <p class="balance-note" id="balanceNote">Проверка закона сохранения энергии: баланс рассчитывается по ходу опыта.</p>
+      </section>
+
+      <details class="card details-card">
+        <summary>
+          <span>
+            <span class="eyebrow">Методика</span>
+            <span class="details-title">Как считается температура</span>
+          </span>
+          <svg class="details-chevron" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="details-body">
+          <p>Модель разбивает кружку и содержимое на тепловые зоны: <b>8 зон стенки</b> по высоте, <b>2 зоны дна</b>, <b>8 слоёв жидкости</b> и отдельный узел наполнителя. Для каждой зоны решается баланс энергии.</p>
+          <ul>
+            <li><b>Заливка.</b> Вода входит в верхний слой с выбранной температурой и расходом; струя перемешивает соседние слои. Наполнитель забирает тепло на нагрев и постепенно приходит к температуре нижнего слоя.</li>
+            <li><b>Теплопроводность.</b> Тепло идёт по стенке вверх, через дно и от смоченных стенок к жидкости.</li>
+            <li><b>Потери.</b> Наружные стенки и дно отдают тепло конвекцией и излучением; поверхность жидкости — ещё и испарением (влажность воздуха 50%).</li>
+            <li><b>Геометрия.</b> Номинальный объём 400 мл, внутренний радиус 36 мм; наполнитель занимает место у дна (например, 18 г молотого кофе — около 45 мл).</li>
+          </ul>
+          <p class="details-note">Это учебная модель: она показывает правдоподобные тенденции и вклад разных механизмов, но не заменяет лабораторный расчёт. Реальные значения зависят от формы кружки, крышки, сквозняка и зерна.</p>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <span>Термика кружки · учебный симулятор теплообмена</span>
+    <span>Работает офлайн, без внешних библиотек</span>
+  </footer>
+
+  <div class="sr-only" id="srStatus" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Для работы симулятора нужен включённый JavaScript.</div>
+  </noscript>
+
+  <script src="js/physics.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

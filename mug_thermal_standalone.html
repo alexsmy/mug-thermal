@@ -1,0 +1,4669 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1117">
+  <meta name="description" content="Интерактивный симулятор теплообмена: как горячая вода нагревает кружку, кофе или чай и как они остывают во времени.">
+  <title>Термика кружки — симулятор заваривания и остывания</title>
+  <style>
+:root {
+  --bg: #0a0f15;
+  --panel: #131c26;
+  --panel-soft: #1a2532;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #f4f0e8;
+  --muted: #9aa7b6;
+  --faint: #8593a2;
+  --accent: #ffb454;
+  --accent-soft: #ffd18a;
+  --accent-ink: #1d1306;
+  --cyan: #6fd6ff;
+  --radius: 20px;
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(255, 158, 66, 0.17), transparent 62%),
+    radial-gradient(820px 560px at 96% 18%, rgba(69, 147, 255, 0.13), transparent 64%),
+    radial-gradient(700px 500px at 50% 110%, rgba(160, 83, 255, 0.09), transparent 70%),
+    linear-gradient(180deg, #0b1118 0%, #080c11 100%);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(255, 180, 84, 0.35);
+  color: #fff;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+
+.site-header {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 30px 24px 20px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 40px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  color: var(--accent-ink);
+  background: linear-gradient(140deg, #ffd58f 0%, #ffae4e 55%, #f0812f 100%);
+  box-shadow: 0 10px 26px rgba(255, 152, 60, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.eyebrow {
+  margin: 0 0 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(25px, 3vw, 32px);
+  line-height: 1.05;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.tagline {
+  margin: 0;
+  max-width: 540px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* ---------- Layout ---------- */
+
+.layout {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(330px, 0.88fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.card {
+  background: linear-gradient(180deg, rgba(23, 33, 45, 0.92), rgba(15, 22, 30, 0.94));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  padding: 20px;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+
+.card-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+
+/* ---------- Scene ---------- */
+
+.scene-card {
+  padding: 12px 12px 0;
+  overflow: hidden;
+  scroll-margin-top: 10px;
+}
+
+.canvas-wrap {
+  position: relative;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #0b1118;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  aspect-ratio: 760 / 600;
+}
+
+#sceneCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.zone-tooltip {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 136px;
+  max-width: 220px;
+  padding: 8px 11px 9px;
+  border-radius: 12px;
+  background: rgba(7, 11, 16, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+
+.zone-tooltip.is-below {
+  transform: translate(-50%, 12px);
+}
+
+.zone-tooltip[hidden] {
+  display: none;
+}
+
+.zone-tooltip__title {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.zone-tooltip__temp {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 760;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.zone-tooltip__detail {
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.heat-legend {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 9px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: 7px 11px 6px;
+  border-radius: 11px;
+  background: rgba(8, 12, 18, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+
+.heat-legend__label {
+  grid-row: 1 / span 2;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: #c3ceda;
+  white-space: nowrap;
+}
+
+.heat-legend__bar {
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg,
+    rgb(10, 26, 79) 0%,
+    rgb(24, 58, 158) 8%,
+    rgb(63, 56, 173) 16%,
+    rgb(108, 44, 160) 24%,
+    rgb(160, 40, 126) 34%,
+    rgb(212, 47, 88) 46%,
+    rgb(239, 96, 42) 58%,
+    rgb(247, 148, 26) 72%,
+    rgb(255, 212, 64) 86%,
+    rgb(255, 247, 214) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.heat-legend__ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  line-height: 1;
+  color: #8795a5;
+  font-variant-numeric: tabular-nums;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 4px 13px;
+}
+
+.transport__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.phase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #b8c4d1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.phase-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+.phase-badge[data-phase="pouring"] {
+  color: #ffd18a;
+  background: rgba(255, 180, 84, 0.13);
+  border-color: rgba(255, 180, 84, 0.3);
+}
+
+.phase-badge[data-phase="cooling"] {
+  color: #8fe2ff;
+  background: rgba(111, 214, 255, 0.1);
+  border-color: rgba(111, 214, 255, 0.24);
+}
+
+.phase-badge[data-phase="paused"] {
+  color: #d9d2ff;
+  background: rgba(180, 160, 255, 0.12);
+  border-color: rgba(180, 160, 255, 0.26);
+}
+
+.timer {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #eef2f6;
+}
+
+.transport__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--text);
+  background: transparent;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.1s ease, filter 0.16s ease;
+  user-select: none;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.btn-small {
+  min-height: 38px;
+  padding: 7px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--line);
+}
+
+.btn-ghost:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: var(--line-strong);
+}
+
+.btn-primary {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 18px;
+  font-size: 15.5px;
+  font-weight: 750;
+  color: var(--accent-ink);
+  background: linear-gradient(135deg, #ffd087 0%, #ffb454 48%, #ff9a3d 100%);
+  box-shadow: 0 12px 28px rgba(255, 150, 55, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.btn-primary:not(:disabled):hover {
+  filter: brightness(1.05);
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.segmented__btn {
+  min-width: 42px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.segmented__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.segmented__btn.is-active {
+  color: #ffd18a;
+  background: rgba(255, 180, 84, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, 0.34);
+}
+
+/* ---------- Readouts ---------- */
+
+.readout-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.readout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 13px 14px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(25, 36, 49, 0.86), rgba(15, 22, 30, 0.9));
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.readout__dot {
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot, #fff);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--dot, #fff) 65%, transparent);
+}
+
+.readout__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-right: 14px;
+}
+
+.readout__value {
+  font-size: clamp(22px, 2.1vw, 27px);
+  font-weight: 760;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: #fbf8f3;
+  white-space: nowrap;
+}
+
+.readout__sub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--faint);
+  min-height: 2.7em;
+}
+
+/* ---------- Chart ---------- */
+
+.chart-card {
+  padding: 18px 20px 16px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.chart-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.chart-legend__item i {
+  display: inline-block;
+  width: 13px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--sw, #fff);
+}
+
+.chart-legend__item b {
+  color: #e9eef3;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-legend__item--room {
+  color: var(--faint);
+}
+
+.chart-legend__item[hidden] {
+  display: none;
+}
+
+.chart-wrap {
+  margin-top: 12px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: rgba(7, 11, 16, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+#chartCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 760 / 280;
+}
+
+/* ---------- Setup ---------- */
+
+.setup-card {
+  scroll-margin-top: 10px;
+}
+
+.setup-fields {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.setup-fields:disabled {
+  opacity: 0.78;
+}
+
+.field {
+  min-width: 0;
+}
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 650;
+  color: #dfe7ef;
+}
+
+.field-value {
+  font-size: 13px;
+  font-weight: 730;
+  color: var(--accent-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.034);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chip:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--line-strong);
+}
+
+.chip.is-active {
+  background: linear-gradient(135deg, rgba(255, 180, 84, 0.17), rgba(255, 180, 84, 0.055));
+  border-color: rgba(255, 180, 84, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, 0.15);
+}
+
+.chip:disabled {
+  cursor: not-allowed;
+}
+
+.chip__title {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.chip__sub {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--faint);
+}
+
+.chip.is-active .chip__sub {
+  color: #d9b98d;
+}
+
+.chip-grid--presets .chip:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.info-line {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+
+.info-line--mono {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+  color: #8392a2;
+}
+
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --fill: 50%;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0 var(--fill), rgba(255, 255, 255, 0.12) var(--fill) 100%);
+}
+
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0 var(--fill), rgba(255, 255, 255, 0.12) var(--fill) 100%);
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: #fff4e0;
+  border: 4px solid #ffad4d;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
+}
+
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff4e0;
+  border: 4px solid #ffad4d;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.range:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.range:disabled {
+  cursor: not-allowed;
+}
+
+.range:focus-visible {
+  outline: none;
+}
+
+.range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(111, 214, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(111, 214, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.range-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -2px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.range-scale span:nth-child(2) {
+  text-align: center;
+}
+
+.range-scale span:last-child {
+  text-align: right;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.field-row .field-head {
+  flex-wrap: wrap;
+  gap: 1px 8px;
+}
+
+.setup-footer {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+
+.hint.is-locked {
+  color: #d9b98d;
+}
+
+/* ---------- Summary ---------- */
+
+.summary-card {
+  padding: 18px 18px 16px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.summary-item {
+  min-width: 0;
+  padding: 11px 12px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.027);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.summary-item__label {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.summary-item__value {
+  display: block;
+  margin: 4px 0 3px;
+  font-size: 20px;
+  line-height: 1.15;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fbf8f3;
+  white-space: nowrap;
+}
+
+.summary-item__sub {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--faint);
+}
+
+.pour-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: rgba(111, 214, 255, 0.065);
+  border: 1px solid rgba(111, 214, 255, 0.17);
+  color: #c6d6e5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pour-result__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  color: #8ee3ff;
+  background: rgba(111, 214, 255, 0.14);
+}
+
+.pour-result strong {
+  display: block;
+  margin-bottom: 1px;
+  color: #eff8ff;
+  font-size: 12.5px;
+}
+
+.pour-result p {
+  margin: 0;
+}
+
+.pour-result[data-state="idle"] {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.06);
+  color: var(--faint);
+}
+
+.pour-result[data-state="idle"] .pour-result__mark {
+  color: var(--faint);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pour-result[data-state="pouring"] .pour-result__mark {
+  color: #ffd18a;
+  background: rgba(255, 180, 84, 0.14);
+}
+
+.pour-result[data-state="pouring"] {
+  background: rgba(255, 180, 84, 0.055);
+  border-color: rgba(255, 180, 84, 0.17);
+}
+
+.balance-note {
+  margin: 10px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Details ---------- */
+
+.details-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.details-card summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.details-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.details-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.details-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.details-card[open] .details-chevron {
+  transform: rotate(180deg);
+}
+
+.details-body {
+  padding: 0 18px 17px;
+  color: #b9c5d2;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.details-body p {
+  margin: 0 0 10px;
+}
+
+.details-body b {
+  color: #eef3f8;
+  font-weight: 650;
+}
+
+.details-body ul {
+  margin: 0 0 10px;
+  padding-left: 17px;
+}
+
+.details-body li {
+  margin-bottom: 5px;
+}
+
+.details-note {
+  margin-bottom: 0 !important;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+/* ---------- Footer ---------- */
+
+.site-footer {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px 28px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.noscript {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 99;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #3a1d1d;
+  border: 1px solid #7a3b3b;
+  color: #ffd9d9;
+  text-align: center;
+}
+
+/* ---------- Tablet / mobile ---------- */
+
+@media (max-width: 1020px) {
+  .site-header {
+    padding: 22px 18px 16px;
+    align-items: flex-start;
+  }
+
+  .tagline {
+    max-width: 680px;
+  }
+
+  .layout {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 0 16px 28px;
+    max-width: 820px;
+  }
+
+  .col {
+    display: contents;
+  }
+
+  .scene-card { order: 1; }
+  .readout-grid { order: 2; }
+  .setup-card { order: 3; }
+  .chart-card { order: 4; }
+  .summary-card { order: 5; }
+  .details-card { order: 6; }
+
+  .site-footer {
+    max-width: 820px;
+    padding: 0 18px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 14.5px;
+  }
+
+  .site-header {
+    padding: 16px 14px 13px;
+    gap: 10px;
+  }
+
+  .brand {
+    gap: 11px;
+  }
+
+  .brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
+
+  .tagline {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .layout {
+    padding: 0 12px 24px;
+    gap: 12px;
+  }
+
+  .card {
+    border-radius: 18px;
+    padding: 15px 14px;
+  }
+
+  .scene-card {
+    padding: 8px 8px 0;
+  }
+
+  .canvas-wrap {
+    border-radius: 13px;
+  }
+
+  .heat-legend {
+    left: 8px;
+    right: 8px;
+    bottom: 7px;
+    padding: 5px 8px 5px;
+    column-gap: 7px;
+    row-gap: 2px;
+  }
+
+  .heat-legend__label {
+    font-size: 9px;
+  }
+
+  .heat-legend__ticks {
+    font-size: 8.5px;
+  }
+
+  .transport {
+    padding: 10px 3px 11px;
+    gap: 8px 10px;
+  }
+
+  .timer {
+    font-size: 17px;
+  }
+
+  .transport__controls {
+    gap: 5px;
+  }
+
+  .btn-small {
+    min-height: 40px;
+    padding: 6px 9px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .segmented__btn {
+    min-width: 42px;
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .readout-grid {
+    gap: 8px;
+  }
+
+  .readout {
+    padding: 11px 11px 10px;
+    border-radius: 14px;
+  }
+
+  .readout__dot {
+    top: 14px;
+    right: 11px;
+  }
+
+  .readout__label {
+    font-size: 10.5px;
+  }
+
+  .readout__value {
+    font-size: 23px;
+  }
+
+  .readout__sub {
+    font-size: 10px;
+    min-height: 2.7em;
+  }
+
+  .chart-card {
+    padding: 15px 14px 12px;
+  }
+
+  .chart-legend {
+    justify-content: flex-start;
+    gap: 5px 11px;
+    font-size: 11px;
+  }
+
+  .chip {
+    min-height: 48px;
+  }
+
+  .info-line {
+    font-size: 11px;
+  }
+
+  .info-line--mono {
+    font-size: 10px;
+  }
+
+  .summary-card {
+    padding: 15px 14px 14px;
+  }
+
+  .summary-item {
+    padding: 10px 11px 9px;
+  }
+
+  .summary-item__value {
+    font-size: 19px;
+  }
+
+  .details-card summary {
+    padding: 14px;
+  }
+
+  .details-body {
+    padding: 0 14px 15px;
+  }
+
+  .site-footer {
+    padding: 0 14px 22px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .field-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+
+  .transport__controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .readout__value {
+    font-size: 21px;
+  }
+
+  .summary-item__value {
+    font-size: 18px;
+  }
+
+  .heat-legend__label {
+    display: none;
+  }
+
+  .heat-legend {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 3px 8px;
+    row-gap: 2px;
+  }
+
+  .heat-legend__bar {
+    height: 7px;
+  }
+
+  .heat-legend__bar,
+  .heat-legend__ticks {
+    grid-column: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+          <path d="M7 11h15v8.5A5.5 5.5 0 0 1 16.5 25h-4A5.5 5.5 0 0 1 7 19.5V11Z" stroke="currentColor" stroke-width="2"/>
+          <path d="M22 13.5h1.8a3.2 3.2 0 0 1 0 6.4H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M12 8c0-1.4 1.2-1.7 1.2-3M16 8c0-1.4 1.2-1.7 1.2-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <div>
+        <p class="eyebrow">Теплофизика наглядно</p>
+        <h1>Термика кружки</h1>
+      </div>
+    </div>
+    <p class="tagline">Что происходит с кружкой и напитком, когда вы льёте горячую воду: нагрев, перемешивание, потери тепла и остывание — в градусах и во времени.</p>
+  </header>
+
+  <main class="layout">
+    <div class="col col-visual">
+
+      <section class="card scene-card" id="sceneCard" aria-labelledby="sceneTitle">
+        <h2 class="sr-only" id="sceneTitle">Псевдо-3D разрез кружки</h2>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="sceneCanvas" width="760" height="600" role="img"
+            aria-label="Разрез кружки: цвет стенок, дна и слоёв жидкости показывает температуру в градусах Цельсия. Наведите или коснитесь зоны, чтобы увидеть точное значение."></canvas>
+          <div class="zone-tooltip" id="zoneTooltip" hidden>
+            <span class="zone-tooltip__title" id="tooltipTitle"></span>
+            <span class="zone-tooltip__temp" id="tooltipTemp"></span>
+            <span class="zone-tooltip__detail" id="tooltipDetail"></span>
+          </div>
+          <div class="heat-legend" aria-hidden="true">
+            <span class="heat-legend__label">Температура, °C</span>
+            <div class="heat-legend__bar"></div>
+            <div class="heat-legend__ticks">
+              <span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport" role="group" aria-label="Управление опытом">
+          <div class="transport__status">
+            <span class="phase-badge" id="phaseBadge" data-phase="ready">Готово к заливке</span>
+            <span class="timer" id="timer" aria-label="Время опыта">0:00</span>
+          </div>
+          <div class="transport__controls">
+            <button class="btn btn-ghost btn-small" id="pauseBtn" type="button" disabled>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 4.5v11M14 4.5v11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span id="pauseLabel">Пауза</span>
+            </button>
+            <div class="segmented" role="group" aria-label="Ускорение времени">
+              <button class="segmented__btn is-active" type="button" data-speed="1" aria-pressed="true" disabled>×1</button>
+              <button class="segmented__btn" type="button" data-speed="10" aria-pressed="false" disabled>×10</button>
+              <button class="segmented__btn" type="button" data-speed="60" aria-pressed="false" disabled>×60</button>
+            </div>
+            <button class="btn btn-ghost btn-small" id="resetBtn" type="button" disabled>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4M4.5 4.5v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Сброс
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="readout-grid" aria-label="Температуры ключевых зон" aria-live="off">
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#ffcf4a"></span>
+          <span class="readout__label">Верх жидкости</span>
+          <strong class="readout__value" id="topTemp">—</strong>
+          <span class="readout__sub" id="topSub">жидкости пока нет</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#ff7b54"></span>
+          <span class="readout__label">Низ жидкости</span>
+          <strong class="readout__value" id="bottomTemp">—</strong>
+          <span class="readout__sub" id="bottomSub">у дна кружки</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#5cc8ff"></span>
+          <span class="readout__label">Стенка</span>
+          <strong class="readout__value" id="wallTemp">21°</strong>
+          <span class="readout__sub" id="wallSub">среднее по 8 зонам</span>
+        </article>
+        <article class="readout">
+          <span class="readout__dot" style="--dot:#c59bff"></span>
+          <span class="readout__label">Дно</span>
+          <strong class="readout__value" id="baseTemp">21°</strong>
+          <span class="readout__sub" id="baseSub">без содержимого</span>
+        </article>
+      </section>
+
+      <article class="card chart-card" aria-labelledby="chartTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Хронология</p>
+            <h2 id="chartTitle">Температура во времени</h2>
+          </div>
+          <div class="chart-legend" id="chartLegend" aria-label="Обозначения линий">
+            <span class="chart-legend__item"><i style="--sw:#ffcf4a"></i>Верх <b id="legendTopVal">—</b></span>
+            <span class="chart-legend__item"><i style="--sw:#ff7b54"></i>Низ <b id="legendBottomVal">—</b></span>
+            <span class="chart-legend__item"><i style="--sw:#5cc8ff"></i>Стенка <b id="legendWallVal">—</b></span>
+            <span class="chart-legend__item" id="legendSolid"><i style="--sw:#c59bff"></i>Наполнитель <b id="legendSolidVal">—</b></span>
+            <span class="chart-legend__item chart-legend__item--room"><i style="--sw:#8e9aa8"></i>Комната</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chartCanvas" width="760" height="280" role="img" aria-label="График температур верхнего и нижнего слоёв жидкости, стенки и наполнителя от времени."></canvas>
+        </div>
+      </article>
+    </div>
+
+    <aside class="col col-controls" aria-label="Параметры и итоги">
+      <section class="card setup-card" id="setupCard" aria-labelledby="setupTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Эксперимент</p>
+            <h2 id="setupTitle">Параметры заливки</h2>
+          </div>
+        </div>
+
+        <fieldset class="setup-fields" id="setupFields">
+          <legend class="sr-only">Наполнение и условия опыта</legend>
+
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label" id="presetLabel">Что в кружке</span>
+            </div>
+            <div class="chip-grid chip-grid--presets" id="presetChips" role="radiogroup" aria-labelledby="presetLabel"></div>
+            <p class="info-line" id="presetNote"></p>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="waterTemp">Температура воды</label>
+              <output class="field-value" id="waterTempOut" for="waterTemp">93 °C</output>
+            </div>
+            <input class="range" type="range" id="waterTemp" min="40" max="100" step="1" value="93">
+            <div class="range-scale"><span>40°</span><span>70°</span><span>100°</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="waterVolume">Объём горячей воды</label>
+              <output class="field-value" id="waterVolumeOut" for="waterVolume">350 мл</output>
+            </div>
+            <input class="range" type="range" id="waterVolume" min="50" max="350" step="5" value="350">
+            <div class="range-scale"><span>50 мл</span><span id="volumeMaxHint">макс. 355 мл</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="field-label" for="flow">Скорость струи</label>
+              <output class="field-value" id="flowOut" for="flow">15 мл/с</output>
+            </div>
+            <input class="range" type="range" id="flow" min="5" max="40" step="5" value="15">
+            <div class="range-scale"><span>5 мл/с</span><span id="pourTimeHint">заливка ≈ 23 с</span><span>40 мл/с</span></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label" id="materialLabel">Материал кружки</span>
+            </div>
+            <div class="chip-grid chip-grid--materials" id="materialChips" role="radiogroup" aria-labelledby="materialLabel"></div>
+            <p class="info-line info-line--mono" id="materialNote"></p>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="wallThickness">Толщина стенки</label>
+                <output class="field-value" id="wallThicknessOut" for="wallThickness">4 мм</output>
+              </div>
+              <input class="range" type="range" id="wallThickness" min="2" max="8" step="0.5" value="4">
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="roomTemp">Температура в комнате</label>
+                <output class="field-value" id="roomTempOut" for="roomTemp">21 °C</output>
+              </div>
+              <input class="range" type="range" id="roomTemp" min="15" max="30" step="1" value="21">
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="setup-footer">
+          <button class="btn btn-primary" id="startBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3.5c3.2 4 5.5 6.7 5.5 10a5.5 5.5 0 0 1-11 0c0-3.3 2.3-6 5.5-10Z" fill="currentColor"/></svg>
+            Залить воду
+          </button>
+          <p class="hint" id="setupHint">Параметры фиксируются на время опыта. Вернуть настройки — кнопка «Сброс».</p>
+        </div>
+      </section>
+
+      <section class="card summary-card" aria-labelledby="summaryTitle">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Что происходит сейчас</p>
+            <h2 id="summaryTitle">Тепловой баланс</h2>
+          </div>
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-item__label">Средняя температура</span>
+            <strong class="summary-item__value" id="bulkTemp">—</strong>
+            <span class="summary-item__sub" id="bulkSub">жидкость и содержимое</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Скорость изменения</span>
+            <strong class="summary-item__value" id="rateTemp">—</strong>
+            <span class="summary-item__sub">минус — остывает, плюс — нагревается</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Тепло в кружке</span>
+            <strong class="summary-item__value" id="mugHeat">0,0 кДж</strong>
+            <span class="summary-item__sub" id="mugHeatSub">стенки, дно и наполнитель</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-item__label">Ушло в комнату</span>
+            <strong class="summary-item__value" id="heatLost">0,0 кДж</strong>
+            <span class="summary-item__sub" id="heatLostSub">конвекция, излучение, испарение</span>
+          </div>
+        </div>
+
+        <div class="pour-result" id="pourResult" data-state="idle">
+          <span class="pour-result__mark" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16"><path d="M4.5 10.5 8.3 14l7.2-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <strong id="pourResultTitle">Итог заливки</strong>
+            <p id="pourResultText">Появится, когда вся вода окажется в кружке.</p>
+          </div>
+        </div>
+        <p class="balance-note" id="balanceNote">Проверка закона сохранения энергии: баланс рассчитывается по ходу опыта.</p>
+      </section>
+
+      <details class="card details-card">
+        <summary>
+          <span>
+            <span class="eyebrow">Методика</span>
+            <span class="details-title">Как считается температура</span>
+          </span>
+          <svg class="details-chevron" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="details-body">
+          <p>Модель разбивает кружку и содержимое на тепловые зоны: <b>8 зон стенки</b> по высоте, <b>2 зоны дна</b>, <b>8 слоёв жидкости</b> и отдельный узел наполнителя. Для каждой зоны решается баланс энергии.</p>
+          <ul>
+            <li><b>Заливка.</b> Вода входит в верхний слой с выбранной температурой и расходом; струя перемешивает соседние слои. Наполнитель забирает тепло на нагрев и постепенно приходит к температуре нижнего слоя.</li>
+            <li><b>Теплопроводность.</b> Тепло идёт по стенке вверх, через дно и от смоченных стенок к жидкости.</li>
+            <li><b>Потери.</b> Наружные стенки и дно отдают тепло конвекцией и излучением; поверхность жидкости — ещё и испарением (влажность воздуха 50%).</li>
+            <li><b>Геометрия.</b> Номинальный объём 400 мл, внутренний радиус 36 мм; наполнитель занимает место у дна (например, 18 г молотого кофе — около 45 мл).</li>
+          </ul>
+          <p class="details-note">Это учебная модель: она показывает правдоподобные тенденции и вклад разных механизмов, но не заменяет лабораторный расчёт. Реальные значения зависят от формы кружки, крышки, сквозняка и зерна.</p>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <span>Термика кружки · учебный симулятор теплообмена</span>
+    <span>Работает офлайн, без внешних библиотек</span>
+  </footer>
+
+  <div class="sr-only" id="srStatus" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Для работы симулятора нужен включённый JavaScript.</div>
+  </noscript>
+
+  <script>
+/* ---- js/physics.js ---- */
+/*
+ * js/physics.js — физическое ядро симулятора «Термика кружки» (10_mug_thermal).
+ *
+ * Многозонная сосредоточенная тепловая модель кружки 400 мл:
+ *   • стенка — 8 вертикальных зон (снизу вверх), дно — 2 зоны (центр, периферия);
+ *   • жидкость — 8 горизонтальных слоёв (снизу вверх), наполняемых от дна;
+ *   • наполнитель (кофе, чай, какао) — отдельный тепловой узел у дна;
+ *   • явная схема Эйлера с адаптивным шагом по условию устойчивости G·dt/C;
+ *   • точный (до округления double) энергобаланс: все потери считаются как C·ΔT.
+ *
+ * Модуль не зависит от DOM. UMD: в браузере window.MugPhysics, в Node — module.exports.
+ * Все температуры — в °C (энергия отсчитывается от 0 °C: E = C·T), массы — в кг, время — в с.
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  if (root) root.MugPhysics = api;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null), function () {
+  'use strict';
+
+  /* =====================================================================
+   * 1. ГЕОМЕТРИЯ
+   * ===================================================================== */
+  var N_ZONES = 8;                 // вертикальных зон стенки и слоёв жидкости
+  var BOTTOM_ZONES = 2;            // зон дна: [0] центр, [1] периферия
+  var NOMINAL_ML = 400;            // номинальный объём кружки, мл
+  var INNER_RADIUS_M = 0.036;      // внутренний радиус R, м
+  var INNER_HEIGHT_M = 0.100;      // внутренняя высота H_IN, м
+  var AREA_M2 = Math.PI * INNER_RADIUS_M * INNER_RADIUS_M;        // площадь сечения ≈ 0.0040715 м²
+  var FILL_HEIGHT_M = (NOMINAL_ML * 1e-6) / AREA_M2;              // линия 400 мл ≈ 0.098245 м над внутренним дном
+  var DZ_M = INNER_HEIGHT_M / N_ZONES;                            // высота зоны стенки 0.0125 м
+  var BOTTOM_THICKNESS_FACTOR = 1.25;                             // толщина дна = 1.25 × толщины стенки
+
+  /* =====================================================================
+   * 2. ТЕПЛОФИЗИЧЕСКИЕ КОНСТАНТЫ (вода, воздух, пар)
+   * ===================================================================== */
+  var RHO_W = 1000;                // плотность воды, кг/м³ (1 мл = 1 г)
+  var CP_W = 4180;                 // удельная теплоёмкость воды, Дж/(кг·К)
+  var K_W = 0.6;                   // теплопроводность воды, Вт/(м·К)
+  var H_FG = 2.26e6;               // удельная теплота парообразования при ~100 °C, Дж/кг
+  var SIGMA = 5.670374419e-8;      // постоянная Стефана — Больцмана, Вт/(м²·К⁴)
+  var EMISSIVITY_WATER = 0.96;     // степень черноты поверхности воды
+  var REL_HUMIDITY = 0.5;          // относительная влажность воздуха в комнате, 50 %
+  var MOLAR_MASS_WATER = 0.01801528; // кг/моль
+  var R_GAS = 8.314462618;         // универсальная газовая постоянная, Дж/(моль·К)
+  var RAD_MIN_K = 200;             // нижняя граница температур в линеаризации излучения, К
+
+  // Коэффициенты теплоотдачи (естественная конвекция, сосредоточенные зоны), Вт/(м²·К)
+  var H_CONV_OUT = 8;              // наружные стенки и наружное дно → воздух комнаты
+  var H_CONV_IN_AIR = 5;           // внутренние поверхности выше жидкости / сухое дно → воздух комнаты
+  var H_CONV_SURF = 10;            // свободная поверхность жидкости → воздух комнаты
+  var H_MASS_SURF = 0.003;         // коэффициент массоотдачи при испарении с поверхности, м/с
+  var H_WET_WALL = 350;            // стенка ↔ жидкость по смоченной части зоны, Вт/(м²·К)
+  var H_WET_BOTTOM = 800;          // дно ↔ нижний слой жидкости (кипение/конвекция у дна), Вт/(м²·К)
+  var H_LIQ_CONV = 700;            // «опрокидывающая» конвекция между слоями, когда нижний теплее верхнего
+
+  // Связи наполнителя, Вт/К
+  var G_SOLID_LIQ = 30;            // наполнитель ↔ нижний слой жидкости (мокрый: быстрое равновесие)
+  var G_SOLID_DRY_TOTAL = 0.3;     // сухой наполнитель ↔ дно (слабая контактная связь, поровну на 2 зоны дна)
+
+  // Перемешивание струёй во время заливки: G_доб = POUR_MIX_EFF · mdot · cp_воды,
+  // но не быстрее, чем доля POUR_MIX_MAX_SHARE теплоёмкости лёгкого слоя за POUR_MIX_MIN_TIME.
+  var POUR_MIX_EFF = 1.2;          // доля расхода, участвующая в обмене между соседними слоями
+  var POUR_MIX_MIN_TIME = 0.5;     // с — минимальная характерная постоянная времени перемешивания
+  var POUR_MIX_MAX_SHARE = 0.8;
+
+  // Численная схема
+  var SAFETY = 0.45;               // запас устойчивости: dt ≤ SAFETY / max(ΣG/C)
+  var DT_MAX = 1.0;                // максимальный подшаг, с (точность явной схемы)
+  var MASS_EPS_KG = 1e-9;          // слой с массой меньше считается «пустым» для связей и наполнения
+  var TEMP_EPS_KG = 1e-7;          // порог массы (0.1 мг) для температурной статистики в summary
+  var ABSORB_EPS_KG = 1e-12;       // остаток жидкости меньше — считаем испарившимся (с точным учётом энергии)
+
+  /* =====================================================================
+   * 3. МАТЕРИАЛЫ И ПРЕСЕТЫ
+   * ===================================================================== */
+  var MATERIALS = {
+    ceramic: {
+      id: 'ceramic', label: 'Керамика', shortLabel: 'Керамика',
+      rho: 2300, cp: 880, k: 1.5, emissivity: 0.9, defaultThicknessMm: 4,
+      note: 'Плотная керамика: заметная теплоёмкость, умеренная теплопроводность, высокая чернота.'
+    },
+    glass: {
+      id: 'glass', label: 'Стекло', shortLabel: 'Стекло',
+      rho: 2230, cp: 830, k: 1.2, emissivity: 0.9, defaultThicknessMm: 3,
+      note: 'Тонкое стекло: теплее керамики на ощупь, но быстро остывает.'
+    },
+    steel: {
+      id: 'steel', label: 'Сталь', shortLabel: 'Сталь',
+      rho: 7900, cp: 500, k: 15, emissivity: 0.25, defaultThicknessMm: 2,
+      note: 'Сталь: высокая теплопроводность и плотность, низкая чернота; тонкая стенка быстро проводит тепло.'
+    },
+    paper: {
+      id: 'paper', label: 'Бумага', shortLabel: 'Бумага',
+      rho: 600, cp: 1400, k: 0.08, emissivity: 0.9, defaultThicknessMm: 3,
+      note: 'Бумажный стаканчик: лёгкая стенка с малой теплопроводностью и теплоёмкостью.'
+    }
+  };
+
+  var PRESETS = {
+    empty: {
+      id: 'empty', label: 'Пустая кружка', shortLabel: 'Пустая',
+      solid: null, initialLiquid: null,
+      defaultWaterTempC: 93, defaultWaterVolumeMl: 350, defaultFlowMlS: 15,
+      note: 'В кружке ничего нет: вода заливается на сухое дно.'
+    },
+    coffee: {
+      id: 'coffee', label: 'Молотый кофе', shortLabel: 'Кофе',
+      solid: { name: 'Молотый кофе', massG: 18, cpJkgK: 1700, bulkDensityGPerMl: 0.40 },
+      initialLiquid: null,
+      defaultWaterTempC: 93, defaultWaterVolumeMl: 350, defaultFlowMlS: 15,
+      note: '18 г молотого кофе занимают у дна насыпной объём ≈ 45 мл.'
+    },
+    tea: {
+      id: 'tea', label: 'Чай (заварка)', shortLabel: 'Чай',
+      solid: { name: 'Чайная заварка', massG: 5, cpJkgK: 1600, bulkDensityGPerMl: 0.22 },
+      initialLiquid: null,
+      defaultWaterTempC: 90, defaultWaterVolumeMl: 350, defaultFlowMlS: 15,
+      note: '5 г чайной заварки занимают у дна ≈ 23 мл.'
+    },
+    cocoa: {
+      id: 'cocoa', label: 'Какао-порошок', shortLabel: 'Какао',
+      solid: { name: 'Какао', massG: 15, cpJkgK: 1600, bulkDensityGPerMl: 0.50 },
+      initialLiquid: null,
+      defaultWaterTempC: 92, defaultWaterVolumeMl: 350, defaultFlowMlS: 15,
+      note: '15 г какао-порошка занимают у дна 30 мл.'
+    },
+    cold: {
+      id: 'cold', label: 'Холодный напиток', shortLabel: 'Холодный напиток',
+      solid: null, initialLiquid: { name: 'Холодный напиток', volumeMl: 200, tempC: 5 },
+      defaultWaterTempC: 90, defaultWaterVolumeMl: 150, defaultFlowMlS: 15,
+      note: 'В кружке уже 200 мл холодного напитка (5 °C); горячей воды можно долить не больше 200 мл.'
+    }
+  };
+
+  var DEFAULT_CONFIG = {
+    presetId: 'coffee',
+    materialId: 'ceramic',
+    roomTempC: 21,
+    wallThicknessMm: 4,
+    waterTempC: 93,
+    waterVolumeMl: 350,
+    flowMlS: 15
+  };
+
+  // Пределы нормализации конфигурации
+  var LIMITS = {
+    roomTempC: [10, 35],
+    wallThicknessMm: [2, 8],
+    waterTempC: [40, 100],
+    flowMlS: [2, 60],
+    waterVolumeMlMin: 10
+  };
+
+  /* =====================================================================
+   * 4. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+   * ===================================================================== */
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function isFiniteNumber(v) {
+    return typeof v === 'number' && isFinite(v);
+  }
+
+  function toNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    if (typeof v === 'string' && v.trim() !== '') return Number(v);
+    return NaN;
+  }
+
+  // Давление насыщенного пара воды над жидкостью, Па (формула Магнуса, 0…120 °C).
+  function satVaporPressurePa(tC) {
+    var t = clamp(tC, -40, 120);
+    return 610.78 * Math.exp(17.27 * t / (t + 237.3));
+  }
+
+  // Плотность водяного пара, кг/м³. relHumidity = 1 — насыщенный пар, иначе доля от насыщения.
+  function vaporDensityKgM3(tC, relHumidity) {
+    var rh = relHumidity == null ? 1 : relHumidity;
+    var p = satVaporPressurePa(tC) * rh;
+    return p * MOLAR_MASS_WATER / (R_GAS * (tC + 273.15));
+  }
+
+  // d(ρ_нас)/dT, кг/(м³·К) — для оценки устойчивости явного шага испарения.
+  function dVaporDensityDT(tC) {
+    var rho = vaporDensityKgM3(tC, 1);
+    var tK = tC + 273.15;
+    var dlnp = 17.27 * 237.3 / ((tC + 237.3) * (tC + 237.3));
+    return rho * (dlnp - 1 / tK);
+  }
+
+  // Точная линеаризация излучения: εσ(Ts⁴ − Ta⁴) = [εσ(Ts² + Ta²)(Ts + Ta)]·(Ts − Ta), Ts, Ta в Кельвинах.
+  function radiationConductanceWPerK(eps, tSurfC, tAmbC) {
+    var ts = Math.max(tSurfC + 273.15, RAD_MIN_K);
+    var ta = Math.max(tAmbC + 273.15, RAD_MIN_K);
+    return eps * SIGMA * (ts * ts + ta * ta) * (ts + ta);
+  }
+
+  // Нормализация пользовательского конфига: неизвестные id → значения по умолчанию,
+  // отсутствующие/нечисловые параметры → значения по умолчанию пресета/материала,
+  // числа зажимаются в физически допустимые пределы.
+  function normalizeConfig(raw) {
+    var src = (raw && typeof raw === 'object') ? raw : {};
+    var presetId = Object.prototype.hasOwnProperty.call(PRESETS, src.presetId) ? src.presetId : DEFAULT_CONFIG.presetId;
+    var materialId = Object.prototype.hasOwnProperty.call(MATERIALS, src.materialId) ? src.materialId : DEFAULT_CONFIG.materialId;
+    var preset = PRESETS[presetId];
+    var material = MATERIALS[materialId];
+
+    var bedVolumeMl = preset.solid ? preset.solid.massG / preset.solid.bulkDensityGPerMl : 0;
+    var liquidCapacityMl = NOMINAL_ML - bedVolumeMl;
+    var initialLiquidMl = preset.initialLiquid ? preset.initialLiquid.volumeMl : 0;
+    var availableWaterMl = Math.max(0, liquidCapacityMl - initialLiquidMl);
+
+    var room = toNumber(src.roomTempC);
+    if (!isFinite(room)) room = DEFAULT_CONFIG.roomTempC;
+    room = clamp(room, LIMITS.roomTempC[0], LIMITS.roomTempC[1]);
+
+    var wall = toNumber(src.wallThicknessMm);
+    if (!isFinite(wall)) wall = material.defaultThicknessMm;
+    wall = clamp(wall, LIMITS.wallThicknessMm[0], LIMITS.wallThicknessMm[1]);
+
+    var waterT = toNumber(src.waterTempC);
+    if (!isFinite(waterT)) waterT = preset.defaultWaterTempC;
+    waterT = clamp(waterT, LIMITS.waterTempC[0], LIMITS.waterTempC[1]);
+
+    var flow = toNumber(src.flowMlS);
+    if (!isFinite(flow)) flow = preset.defaultFlowMlS;
+    flow = clamp(flow, LIMITS.flowMlS[0], LIMITS.flowMlS[1]);
+
+    var vol = toNumber(src.waterVolumeMl);
+    if (!isFinite(vol)) vol = preset.defaultWaterVolumeMl;
+    vol = clamp(vol, Math.min(LIMITS.waterVolumeMlMin, availableWaterMl), availableWaterMl);
+
+    return {
+      presetId: presetId,
+      materialId: materialId,
+      roomTempC: room,
+      wallThicknessMm: wall,
+      waterTempC: waterT,
+      waterVolumeMl: vol,
+      flowMlS: flow
+    };
+  }
+
+  /* =====================================================================
+   * 5. СОЗДАНИЕ СИМУЛЯЦИИ
+   * ===================================================================== */
+  function createSimulation(rawConfig) {
+    var config = normalizeConfig(rawConfig);
+    var preset = PRESETS[config.presetId];
+    var material = MATERIALS[config.materialId];
+    var roomC = config.roomTempC;
+    var waterC = config.waterTempC;
+
+    // ---------- 5.1. Геометрия и статические теплоёмкости/проводимости ----------
+    var t = config.wallThicknessMm * 1e-3;              // толщина стенки, м
+    var Ro = INNER_RADIUS_M + t;                        // наружный радиус
+    var tb = t * BOTTOM_THICKNESS_FACTOR;               // толщина дна
+    var outerHeightM = tb + INNER_HEIGHT_M;             // наружная высота
+    var A = AREA_M2;
+    var Aring = Math.PI * (Ro * Ro - INNER_RADIUS_M * INNER_RADIUS_M); // горизонтальное сечение стенки
+    var rhoCp = material.rho * material.cp;             // объёмная теплоёмкость, Дж/(м³·К)
+    var kM = material.k;
+    var epsM = material.emissivity;
+    var Cw = rhoCp * Aring * DZ_M;                      // теплоёмкость одной зоны стенки
+    var Cb = rhoCp * (A / 2) * tb;                      // теплоёмкость одной зоны дна (половина площади)
+    var G_WALL_V = kM * Aring / DZ_M;                   // стенка: соседние зоны по вертикали
+    var RC = INNER_RADIUS_M / Math.SQRT2;               // граница зон дна
+    var R1 = (2 / 3) * RC;                              // центроид центральной зоны
+    var R2 = (RC + INNER_RADIUS_M) / 2;                 // центроид периферийной зоны
+    var G_BOT_RAD = kM * 2 * Math.PI * tb / Math.log(R2 / R1); // дно: центр ↔ периферия
+    var G_BOT_WALL = kM * Aring / (0.5 * tb + 0.5 * DZ_M);     // дно (периферия) ↔ нижняя зона стенки
+    var A_OUT_WALL_ZONE = 2 * Math.PI * Ro * DZ_M;      // наружная боковая площадь зоны
+    var A_BOT_ZONE_IN = A / 2;                          // внутреннее дно: центр и периферия поровну
+    var A_BOT_CENTER_OUT = A / 2;                       // наружное дно под центральной зоной
+    var A_BOT_OUTER_OUT = Math.PI * Ro * Ro - A / 2;    // наружное дно периферии вместе с пояском стенки
+    var TWO_PI_R = 2 * Math.PI * INNER_RADIUS_M;
+
+    // ---------- 5.2. Наполнитель и жидкость ----------
+    var solidDef = preset.solid;
+    var solidMl = solidDef ? solidDef.massG / solidDef.bulkDensityGPerMl : 0; // насыпной объём
+    var Cs = solidDef ? solidDef.massG * 1e-3 * solidDef.cpJkgK : 0;          // теплоёмкость наполнителя
+    var G_SOLID_DRY = G_SOLID_DRY_TOTAL * 0.5;          // сухой наполнитель ↔ каждая зона дна
+    var bedH = solidMl * 1e-6 / A;                      // толщина слоя наполнителя, м
+    var liquidCapacityMl = NOMINAL_ML - solidMl;        // сколько всего жидкости помещается
+    var initLiquidMl = preset.initialLiquid ? Math.min(preset.initialLiquid.volumeMl, liquidCapacityMl) : 0;
+    var availableWaterMl = Math.max(0, liquidCapacityMl - initLiquidMl);
+    var capMl = liquidCapacityMl / N_ZONES;             // объём одного полного слоя жидкости
+    var capKg = capMl * 1e-3;                           // 1 мл воды = 1 г
+    var hL = (FILL_HEIGHT_M - bedH) / N_ZONES;          // высота полного слоя жидкости, м
+    var plannedMl = config.waterVolumeMl;               // запланировано залить горячей воды
+    var flowKgS = config.flowMlS * 1e-3;                // расход струи, кг/с (мл/с → г/с → кг/с)
+    var rhoVapAmb = vaporDensityKgM3(roomC, REL_HUMIDITY);
+    var G_LIQ_BASE = K_W * A / hL;                      // теплопроводность между соседними слоями
+    var G_LIQ_CONV = H_LIQ_CONV * A;                    // конвективный обмен при неустойчивой стратификации
+    var G_POUR_MAX = POUR_MIX_MAX_SHARE / POUR_MIX_MIN_TIME; // предел проводимости перемешивания на 1 Дж/К
+    var G_BOT_LIQ_ZONE = H_WET_BOTTOM * A_BOT_ZONE_IN;  // дно ↔ нижний слой (на каждую зону дна)
+
+    // ---------- 5.3. Состояние ----------
+    var St = {
+      t: 0,
+      phase: 'ready',            // 'ready' | 'pouring' | 'cooling'
+      pouredMl: 0,
+      evaporatedKg: 0,
+      lostAmbientJ: 0,
+      lostEvapJ: 0,
+      inputJ: 0,
+      initialEnergyJ: 0,
+      initialMugSolidEnergyJ: 0,
+      lastAmbientW: 0,
+      lastEvapW: 0,
+      lastEvapRateGPerHour: 0,
+      lastBulkRateCPerMin: 0,
+      lastDt: 0
+    };
+    var m = new Float64Array(N_ZONES);    // массы слоёв жидкости, кг
+    var Tl = new Float64Array(N_ZONES);   // температуры слоёв жидкости, °C
+    var Tw = new Float64Array(N_ZONES);   // температуры зон стенки, °C
+    var Tb = new Float64Array(BOTTOM_ZONES); // температуры зон дна, °C
+    var TlOld = new Float64Array(N_ZONES);   // копия температур жидкости на начало шага (для переключателя конвекции)
+    var Ts = roomC;                       // температура наполнителя (если есть), °C
+    var i;
+    for (i = 0; i < N_ZONES; i++) { Tl[i] = roomC; Tw[i] = roomC; }
+    for (i = 0; i < BOTTOM_ZONES; i++) Tb[i] = roomC;
+
+    // Начальная холодная жидкость: заполняет слои снизу вверх.
+    if (initLiquidMl > 0) {
+      var remInit = initLiquidMl;
+      for (i = 0; i < N_ZONES && remInit > 1e-12; i++) {
+        var putInit = Math.min(remInit, capMl);
+        m[i] = putInit * 1e-3;
+        Tl[i] = preset.initialLiquid.tempC;
+        remInit -= putInit;
+      }
+    }
+
+    // ---------- 5.4. Энергии и агрегаты ----------
+    function totalMassKg() {
+      var s = 0;
+      for (var k = 0; k < N_ZONES; k++) s += m[k];
+      return s;
+    }
+    function liquidEnergyJ() {
+      var e = 0;
+      for (var k = 0; k < N_ZONES; k++) e += m[k] * CP_W * Tl[k];
+      return e;
+    }
+    function mugEnergyJ() {
+      var e = 0;
+      for (var k = 0; k < N_ZONES; k++) e += Cw * Tw[k];
+      for (var b = 0; b < BOTTOM_ZONES; b++) e += Cb * Tb[b];
+      return e;
+    }
+    function solidEnergyJ() { return Cs > 0 ? Cs * Ts : 0; }
+    function storedEnergyJ() { return liquidEnergyJ() + mugEnergyJ() + solidEnergyJ(); }
+    // Средневзвешенная по теплоёмкости температура жидкости и наполнителя (без кружки).
+    function bulkTempC() {
+      var e = 0, c = 0, k;
+      for (k = 0; k < N_ZONES; k++) {
+        if (m[k] > 0) { e += m[k] * CP_W * Tl[k]; c += m[k] * CP_W; }
+      }
+      if (Cs > 0) { e += Cs * Ts; c += Cs; }
+      return c > 0 ? e / c : roomC;
+    }
+    function topIndex() {
+      for (var k = N_ZONES - 1; k >= 0; k--) if (m[k] > MASS_EPS_KG) return k;
+      return -1;
+    }
+
+    St.initialEnergyJ = mugEnergyJ() + solidEnergyJ() + liquidEnergyJ();
+    St.initialMugSolidEnergyJ = (N_ZONES * Cw + BOTTOM_ZONES * Cb + Cs) * roomC;
+
+    /* =====================================================================
+     * 6. СВЯЗИ СТЕНКА–ЖИДКОСТЬ (по перекрытию слоёв и зон)
+     * ===================================================================== */
+    var wetCount = 0;
+    var wetJ = new Int32Array(N_ZONES * N_ZONES);
+    var wetK = new Int32Array(N_ZONES * N_ZONES);
+    var wetG = new Float64Array(N_ZONES * N_ZONES);
+    var wetLen = new Float64Array(N_ZONES);     // смоченная длина в зоне стенки, м
+    var layerWetG = new Float64Array(N_ZONES);  // суммарная проводимость стенка–слой, Вт/К
+
+    function buildWetLinks() {
+      wetCount = 0;
+      for (var q = 0; q < N_ZONES; q++) { wetLen[q] = 0; layerWetG[q] = 0; }
+      for (var k = 0; k < N_ZONES; k++) {
+        if (m[k] <= MASS_EPS_KG) continue;
+        var f = m[k] / capKg;
+        if (f > 1) f = 1;
+        var z0 = bedH + k * hL;          // слой k стоит на слоях 0…k−1 (они полны)
+        var z1 = z0 + hL * f;            // частично заполненный верхний слой короче
+        for (var j = 0; j < N_ZONES; j++) {
+          var lo = z0 > j * DZ_M ? z0 : j * DZ_M;
+          var hi = z1 < (j + 1) * DZ_M ? z1 : (j + 1) * DZ_M;
+          var len = hi - lo;
+          if (len > 1e-12) {
+            var g = H_WET_WALL * TWO_PI_R * len;
+            wetJ[wetCount] = j;
+            wetK[wetCount] = k;
+            wetG[wetCount] = g;
+            wetCount++;
+            wetLen[j] += len;
+            layerWetG[k] += g;
+          }
+        }
+      }
+    }
+
+    /* =====================================================================
+     * 7. ОЦЕНКА УСТОЙЧИВОГО ШАГА
+     * Явная схема устойчива, если для каждого узла dt · ΣG / C < 1 (для пары — < 2).
+     * Берём dt ≤ SAFETY / max(ΣG/C) с запасом SAFETY = 0.45.
+     * ===================================================================== */
+    function evapDerivativeWPerK(Ttop) {
+      var d = dVaporDensityDT(Ttop);
+      return d > 0 ? H_FG * H_MASS_SURF * A * d : 0;
+    }
+
+    function computeStabilityDt() {
+      var maxRate = 0, rate, k, j, b;
+      var top = topIndex();
+      var hasLiq = top >= 0;
+      var pourActive = St.phase === 'pouring' && St.pouredMl < plannedMl;
+      var Gpour = pourActive ? POUR_MIX_EFF * flowKgS * CP_W : 0;
+
+      // Стенка: вертикальная теплопроводность + связь с дном + жидкость + воздух снаружи и изнутри.
+      for (j = 0; j < N_ZONES; j++) {
+        var gw = (j > 0 ? G_WALL_V : 0) + (j < N_ZONES - 1 ? G_WALL_V : 0) + (j === 0 ? G_BOT_WALL : 0);
+        gw += layerWetG[j];
+        gw += A_OUT_WALL_ZONE * (H_CONV_OUT + radiationConductanceWPerK(epsM, Tw[j], roomC));
+        var exposed = DZ_M - wetLen[j];
+        if (exposed > 0) gw += TWO_PI_R * exposed * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Tw[j], roomC));
+        rate = gw / Cw;
+        if (rate > maxRate) maxRate = rate;
+      }
+      // Дно: центр ↔ периферия, периферия ↔ нижняя зона стенки, жидкость/воздух изнутри, воздух снаружи.
+      for (b = 0; b < BOTTOM_ZONES; b++) {
+        var gb = G_BOT_RAD + (b === 1 ? G_BOT_WALL : 0);
+        if (hasLiq) gb += G_BOT_LIQ_ZONE;
+        else gb += A_BOT_ZONE_IN * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Tb[b], roomC));
+        gb += (b === 0 ? A_BOT_CENTER_OUT : A_BOT_OUTER_OUT) * (H_CONV_OUT + radiationConductanceWPerK(epsM, Tb[b], roomC));
+        if (Cs > 0 && !hasLiq) gb += G_SOLID_DRY;
+        rate = gb / Cb;
+        if (rate > maxRate) maxRate = rate;
+      }
+      // Наполнитель.
+      if (Cs > 0) {
+        var gs = hasLiq ? G_SOLID_LIQ
+          : 2 * G_SOLID_DRY + A * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Ts, roomC));
+        rate = gs / Cs;
+        if (rate > maxRate) maxRate = rate;
+      }
+      // Слои жидкости.
+      for (k = 0; k < N_ZONES; k++) {
+        if (m[k] <= MASS_EPS_KG) continue;
+        var Ck = m[k] * CP_W;
+        var gl = layerWetG[k];
+        if (k === 0) {
+          gl += 2 * G_BOT_LIQ_ZONE;
+          if (Cs > 0) gl += G_SOLID_LIQ;
+        }
+        if (k > 0 && m[k - 1] > MASS_EPS_KG) {
+          gl += G_LIQ_BASE + (Tl[k - 1] > Tl[k] ? G_LIQ_CONV : 0);
+          if (pourActive) {
+            var cminA = Ck < m[k - 1] * CP_W ? Ck : m[k - 1] * CP_W;
+            gl += Math.min(Gpour, G_POUR_MAX * cminA);
+          }
+        }
+        if (k < N_ZONES - 1 && m[k + 1] > MASS_EPS_KG) {
+          gl += G_LIQ_BASE + (Tl[k] > Tl[k + 1] ? G_LIQ_CONV : 0);
+          if (pourActive) {
+            var cminB = Ck < m[k + 1] * CP_W ? Ck : m[k + 1] * CP_W;
+            gl += Math.min(Gpour, G_POUR_MAX * cminB);
+          }
+        }
+        if (k === top) {
+          gl += A * (H_CONV_SURF + radiationConductanceWPerK(EMISSIVITY_WATER, Tl[k], roomC));
+          gl += evapDerivativeWPerK(Tl[k]);
+        }
+        rate = gl / Ck;
+        if (rate > maxRate) maxRate = rate;
+      }
+      if (!(maxRate > 0)) return DT_MAX;
+      return SAFETY / maxRate;
+    }
+
+    /* =====================================================================
+     * 8. ШАГИ: ТЕПЛООБМЕН, ИСПАРЕНИЕ, ЗАЛИВКА
+     * ===================================================================== */
+
+    // Теплообмен узла (массив arr, индекс idx, теплоёмкость C) с комнатой:
+    // dT = −H·(T − Tкомн)·dt / C; потеря энергии учитывается как C·(T_old − T_new).
+    function toAmbient(arr, idx, C, H, dt) {
+      var dT = -H * (arr[idx] - roomC) * dt / C;
+      arr[idx] += dT;
+      St.lostAmbientJ -= C * dT;
+    }
+
+    // Явный шаг теплопроводности/конвекции/излучения на dt (без заливки и испарения).
+    function applyExchanges(dt, top, pourActive) {
+      var j, k, b, q, g, Ck, Ck2;
+      var hasLiq = top >= 0;
+
+      // Стенка: теплопроводность между соседними зонами по вертикали.
+      for (j = 0; j < N_ZONES - 1; j++) {
+        q = G_WALL_V * (Tw[j] - Tw[j + 1]) * dt;
+        Tw[j] -= q / Cw;
+        Tw[j + 1] += q / Cw;
+      }
+      // Дно: центр ↔ периферия; периферия дна ↔ нижняя зона стенки.
+      q = G_BOT_RAD * (Tb[0] - Tb[1]) * dt;
+      Tb[0] -= q / Cb;
+      Tb[1] += q / Cb;
+      q = G_BOT_WALL * (Tb[1] - Tw[0]) * dt;
+      Tb[1] -= q / Cb;
+      Tw[0] += q / Cw;
+
+      // Наполнитель: с жидкостью — сильная связь с нижним слоем, без неё — слабая связь с дном.
+      if (Cs > 0) {
+        if (hasLiq) {
+          if (m[0] > MASS_EPS_KG) {
+            Ck = m[0] * CP_W;
+            q = G_SOLID_LIQ * (Ts - Tl[0]) * dt;
+            Ts -= q / Cs;
+            Tl[0] += q / Ck;
+          }
+        } else {
+          for (b = 0; b < BOTTOM_ZONES; b++) {
+            q = G_SOLID_DRY * (Ts - Tb[b]) * dt;
+            Ts -= q / Cs;
+            Tb[b] += q / Cb;
+          }
+        }
+      }
+
+      // Дно ↔ нижний слой жидкости; при пустой кружке внутреннее дно отдаёт тепло воздуху комнаты.
+      if (hasLiq) {
+        if (m[0] > MASS_EPS_KG) {
+          Ck = m[0] * CP_W;
+          for (b = 0; b < BOTTOM_ZONES; b++) {
+            q = G_BOT_LIQ_ZONE * (Tb[b] - Tl[0]) * dt;
+            Tb[b] -= q / Cb;
+            Tl[0] += q / Ck;
+          }
+        }
+      } else {
+        for (b = 0; b < BOTTOM_ZONES; b++) {
+          var hIn = A_BOT_ZONE_IN * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Tb[b], roomC));
+          toAmbient(Tb, b, Cb, hIn, dt);
+        }
+      }
+
+      // Жидкость: соседние слои. Теплопроводность всегда; если нижний слой теплее верхнего —
+      // добавляется конвективный обмен (неустойчивая стратификация); во время заливки —
+      // перемешивание струёй, пропорциональное расходу (с ограничением для лёгких слоёв).
+      var Gpour = pourActive ? POUR_MIX_EFF * flowKgS * CP_W : 0;
+      // Переключатель конвекции берём по температурам на начало шага — так же, как в computeStabilityDt.
+      for (k = 0; k < N_ZONES; k++) TlOld[k] = Tl[k];
+      for (k = 0; k < N_ZONES - 1; k++) {
+        if (m[k] <= MASS_EPS_KG || m[k + 1] <= MASS_EPS_KG) continue;
+        Ck = m[k] * CP_W;
+        Ck2 = m[k + 1] * CP_W;
+        g = G_LIQ_BASE;
+        if (TlOld[k] > TlOld[k + 1]) g += G_LIQ_CONV;
+        if (pourActive) {
+          var cmin = Ck < Ck2 ? Ck : Ck2;
+          g += Math.min(Gpour, G_POUR_MAX * cmin);
+        }
+        q = g * (Tl[k] - Tl[k + 1]) * dt;
+        Tl[k] -= q / Ck;
+        Tl[k + 1] += q / Ck2;
+      }
+
+      // Стенка ↔ жидкость по смоченным участкам зон (связи построены в buildWetLinks).
+      for (var w = 0; w < wetCount; w++) {
+        j = wetJ[w];
+        k = wetK[w];
+        Ck = m[k] * CP_W;
+        q = wetG[w] * (Tw[j] - Tl[k]) * dt;
+        Tw[j] -= q / Cw;
+        Tl[k] += q / Ck;
+      }
+
+      // Наружные поверхности стенки и дна → комната (конвекция + линеаризованное излучение).
+      for (j = 0; j < N_ZONES; j++) {
+        var hOut = A_OUT_WALL_ZONE * (H_CONV_OUT + radiationConductanceWPerK(epsM, Tw[j], roomC));
+        toAmbient(Tw, j, Cw, hOut, dt);
+        // Внутренняя стенка выше уровня жидкости → воздух комнаты.
+        var exposed = DZ_M - wetLen[j];
+        if (exposed > 1e-12) {
+          var hExp = TWO_PI_R * exposed * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Tw[j], roomC));
+          toAmbient(Tw, j, Cw, hExp, dt);
+        }
+      }
+      for (b = 0; b < BOTTOM_ZONES; b++) {
+        var hBot = (b === 0 ? A_BOT_CENTER_OUT : A_BOT_OUTER_OUT) *
+          (H_CONV_OUT + radiationConductanceWPerK(epsM, Tb[b], roomC));
+        toAmbient(Tb, b, Cb, hBot, dt);
+      }
+
+      // Сухой наполнитель: открытая поверхность слоя → воздух комнаты.
+      if (Cs > 0 && !hasLiq) {
+        var hS = A * (H_CONV_IN_AIR + radiationConductanceWPerK(epsM, Ts, roomC));
+        var dTs = -hS * (Ts - roomC) * dt / Cs;
+        Ts += dTs;
+        St.lostAmbientJ -= Cs * dTs;
+      }
+
+      // Поверхность жидкости: конвекция + излучение → комната (испарение — отдельно).
+      if (hasLiq) {
+        k = top;
+        Ck = m[k] * CP_W;
+        var hSurf = A * (H_CONV_SURF + radiationConductanceWPerK(EMISSIVITY_WATER, Tl[k], roomC));
+        var dTsurf = -hSurf * (Tl[k] - roomC) * dt / Ck;
+        Tl[k] += dTsurf;
+        St.lostAmbientJ -= Ck * dTsurf;
+      }
+    }
+
+    // Испарение с поверхности верхнего слоя: поток пара = h_m·A·(ρ_нас(T) − ρ_воздуха).
+    // Скрытая теплота отбирается у испаряющейся массы; унос энтальпии пара учитывается
+    // в lostEvapJ как dm·(h_fg + cp_воды·T_испарения).
+    function applyEvaporation(dt, top) {
+      if (top < 0) return;
+      var rhoS = vaporDensityKgM3(Tl[top], 1);
+      var diff = rhoS - rhoVapAmb;
+      if (!(diff > 0)) return;
+      var dm = H_MASS_SURF * A * diff * dt;
+      var total = totalMassKg();
+      if (dm > total) dm = total;
+      if (!(dm > 0)) return;
+      var left = dm;
+      for (var k = top; k >= 0 && left > 0; k--) {
+        if (m[k] <= 0) continue;
+        var take = left < m[k] ? left : m[k];
+        var Ck = m[k] * CP_W;
+        var Told = Tl[k];
+        var mNew = m[k] - take;
+        var Tnew = Told - H_FG * take / Ck;
+        // Убыль энергии слоя = Ck·Told − mNew·cp·Tnew = take·(h_fg + cp·Told) − h_fg·take²/m.
+        // Именно на эту величину выросла lostEvapJ — баланс сохраняется точно.
+        St.lostEvapJ += Ck * Told - mNew * CP_W * Tnew;
+        St.evaporatedKg += take;
+        left -= take;
+        if (mNew <= 0) { m[k] = 0; Tl[k] = roomC; }
+        else { m[k] = mNew; Tl[k] = Tnew; }
+      }
+    }
+
+    // Слишком лёгкие слои (< MASS_EPS_KG) сливаем с соседом (энергия сохраняется точно),
+    // а последний микроскопический остаток считаем испарившимся.
+    function normalizeLayers() {
+      for (var k = 0; k < N_ZONES; k++) {
+        if (m[k] <= 0 || m[k] >= MASS_EPS_KG) continue;
+        var target = -1;
+        if (k > 0 && m[k - 1] > 0) target = k - 1;
+        else if (k < N_ZONES - 1 && m[k + 1] > 0) target = k + 1;
+        if (target >= 0) {
+          var Ct = m[target] * CP_W;
+          var Ck = m[k] * CP_W;
+          Tl[target] = (Ct * Tl[target] + Ck * Tl[k]) / (Ct + Ck);
+          m[target] += m[k];
+        } else if (m[k] < ABSORB_EPS_KG) {
+          St.evaporatedKg += m[k];
+          St.lostEvapJ += m[k] * (H_FG + CP_W * Tl[k]);
+        } else {
+          continue; // единственный слой массой 1e-12…1e-9 кг: доиспарится, когда подрастёт порог
+        }
+        m[k] = 0;
+        Tl[k] = roomC;
+      }
+    }
+
+    // Индекс слоя, в который льётся вода: самый верхний непустой слой, а если он полон — следующий.
+    function activeLayerIndex() {
+      var j = 0;
+      for (var k = N_ZONES - 1; k >= 0; k--) {
+        if (m[k] > MASS_EPS_KG) { j = k; break; }
+      }
+      if (m[j] > MASS_EPS_KG && capKg - m[j] <= 1e-12 && j < N_ZONES - 1) j++;
+      return j;
+    }
+
+    // Порция воды при заливке: смешивается с активным слоем (точное сохранение энергии),
+    // излишек перетекает вверх в следующий слой с температурой переполнившего слоя.
+    function addInflow(dt) {
+      var remainingMl = plannedMl - St.pouredMl;
+      if (remainingMl <= 0) return 0;
+      var dmMl = config.flowMlS * dt;
+      var freeMl = liquidCapacityMl - totalMassKg() * 1000;
+      if (freeMl < 0) freeMl = 0;
+      if (dmMl > remainingMl) dmMl = remainingMl;
+      if (dmMl > freeMl) dmMl = freeMl;
+      if (!(dmMl > 0)) return 0;
+      var dm = dmMl * 1e-3;
+      var j = activeLayerIndex();
+      var left = dm;
+      while (left > 1e-15 && j < N_ZONES) {
+        var room = capKg - m[j];
+        if (room <= 1e-15) { j++; continue; }
+        var put = left < room ? left : room;
+        var Cnew = (m[j] + put) * CP_W;
+        Tl[j] = (m[j] * CP_W * Tl[j] + put * CP_W * waterC) / Cnew;
+        m[j] += put;
+        left -= put;
+        j++;
+      }
+      var addedKg = dm - left;
+      St.inputJ += addedKg * CP_W * waterC;
+      return addedKg * 1000;
+    }
+
+    function finishPour() {
+      St.pouredMl = plannedMl;
+      St.phase = 'cooling';
+    }
+
+    // Один явный подшаг: теплообмен → испарение → выравнивание слоёв → (при заливке) приход воды.
+    // Связи стенка–жидкость (wetLen, wetG) уже построены для состояния на начало шага.
+    function doSubstep(dt) {
+      var pourActive = St.phase === 'pouring';
+      var top = topIndex();
+      var amb0 = St.lostAmbientJ;
+      var evap0 = St.lostEvapJ;
+      var evKg0 = St.evaporatedKg;
+      var bulkBefore = bulkTempC();
+
+      applyExchanges(dt, top, pourActive);
+      applyEvaporation(dt, top);
+      normalizeLayers();
+      if (pourActive) {
+        var addedMl = addInflow(dt);
+        St.pouredMl += addedMl;
+        if (plannedMl - St.pouredMl <= 1e-9) finishPour();
+      }
+      St.t += dt;
+      St.lastDt = dt;
+      St.lastAmbientW = (St.lostAmbientJ - amb0) / dt;
+      St.lastEvapW = (St.lostEvapJ - evap0) / dt;
+      St.lastEvapRateGPerHour = (St.evaporatedKg - evKg0) / dt * 3.6e6;
+      St.lastBulkRateCPerMin = (bulkTempC() - bulkBefore) / dt * 60;
+    }
+
+    /* =====================================================================
+     * 9. ПУБЛИЧНОЕ УПРАВЛЕНИЕ
+     * ===================================================================== */
+    function startPour() {
+      if (St.phase !== 'ready') return;          // повторный вызов безопасен
+      St.phase = plannedMl > 0 ? 'pouring' : 'cooling';
+    }
+
+    // Продвинуть симуляцию на simSeconds (дробное, большое — например 2.0 с при ×60).
+    // Внутри режется на устойчивые подшаги; в ready() время не идёт (t = 0).
+    function advance(simSeconds) {
+      if (typeof simSeconds !== 'number' || !isFinite(simSeconds) || simSeconds <= 0) return 0;
+      if (St.phase === 'ready') return 0;
+      var remaining = simSeconds;
+      var guard = 0;
+      while (remaining > 1e-12) {
+        buildWetLinks();
+        var dt = computeStabilityDt();
+        if (dt > DT_MAX) dt = DT_MAX;
+        if (St.phase === 'pouring') {
+          var remMl = plannedMl - St.pouredMl;
+          if (remMl > 0) {
+            var tPour = remMl / config.flowMlS;   // успеваем ли закончить заливку за этот шаг
+            if (tPour < dt) dt = tPour;
+          }
+        }
+        if (dt > remaining) dt = remaining;
+        if (!(dt > 0) || !isFinite(dt)) dt = remaining;
+        doSubstep(dt);
+        remaining -= dt;
+        guard++;
+        if (guard > 5000000) break;               // страховка от зацикливания (штатно не достигается)
+      }
+      return simSeconds - (remaining > 0 ? remaining : 0);
+    }
+
+    /* =====================================================================
+     * 10. SUMMARY ДЛЯ UI И РЕНДЕРА
+     * ===================================================================== */
+    function getSummary() {
+      var k, j;
+      var totalMl = totalMassKg() * 1000;
+      var anyTop = topIndex();
+      var hasLiq = anyTop >= 0;
+
+      // Слои с заметной массой (порог 0.1 мг); если жидкость есть, но вся ниже порога — берём верхний слой.
+      var filled = [];
+      for (k = 0; k < N_ZONES; k++) if (m[k] > TEMP_EPS_KG) filled.push(k);
+      if (!filled.length && hasLiq) filled.push(anyTop);
+
+      var layerFill = new Array(N_ZONES);
+      var liqTemps = new Array(N_ZONES);
+      for (k = 0; k < N_ZONES; k++) {
+        layerFill[k] = clamp(m[k] / capKg, 0, 1);
+        liqTemps[k] = Tl[k];
+      }
+
+      var topIdx = -1, topLiq = null, bottomLiq = null, meanLiq = null, minLiq = null, maxLiq = null;
+      if (filled.length) {
+        topIdx = filled[filled.length - 1];
+        bottomLiq = Tl[filled[0]];
+        topLiq = Tl[topIdx];
+        var mSum = 0, eSum = 0;
+        for (var fi = 0; fi < filled.length; fi++) {
+          var kk = filled[fi];
+          mSum += m[kk];
+          eSum += m[kk] * Tl[kk];
+          if (minLiq === null || Tl[kk] < minLiq) minLiq = Tl[kk];
+          if (maxLiq === null || Tl[kk] > maxLiq) maxLiq = Tl[kk];
+        }
+        meanLiq = eSum / mSum;
+      }
+
+      // Геометрия содержимого: слой наполнителя + столб жидкости (не выше линии 400 мл).
+      var liqColumnM = Math.min(totalMl, liquidCapacityMl) * 1e-6 / A;
+      var fillH = bedH + liqColumnM;
+      if (fillH > FILL_HEIGHT_M) fillH = FILL_HEIGHT_M;
+      if (fillH < bedH) fillH = bedH;
+
+      var wetFrac = new Array(N_ZONES);
+      for (j = 0; j < N_ZONES; j++) {
+        var lo = bedH > j * DZ_M ? bedH : j * DZ_M;
+        var hi = fillH < (j + 1) * DZ_M ? fillH : (j + 1) * DZ_M;
+        wetFrac[j] = hi > lo ? (hi - lo) / DZ_M : 0;
+      }
+
+      var wallTemps = new Array(N_ZONES);
+      var sumW = 0, minW = Infinity, maxW = -Infinity;
+      for (j = 0; j < N_ZONES; j++) {
+        wallTemps[j] = Tw[j];
+        sumW += Tw[j];
+        if (Tw[j] < minW) minW = Tw[j];
+        if (Tw[j] > maxW) maxW = Tw[j];
+      }
+      var wallAvg = sumW / N_ZONES;
+      var bottomTemps = [Tb[0], Tb[1]];
+      var bottomAvg = (Tb[0] + Tb[1]) / 2;
+      var bottomMin = Tb[0] < Tb[1] ? Tb[0] : Tb[1];
+      var bottomMax = Tb[0] > Tb[1] ? Tb[0] : Tb[1];
+
+      var liqE = liquidEnergyJ();
+      var solE = solidEnergyJ();
+      var mugE = mugEnergyJ();
+      var storedE = liqE + solE + mugE;
+      var initialE = St.initialEnergyJ;
+      var inputE = St.inputJ;
+      var balanceErr = storedE + St.lostAmbientJ + St.lostEvapJ - initialE - inputE;
+      var mugHeatGain = (mugE + solE) - St.initialMugSolidEnergyJ;
+
+      var remainingMl = plannedMl - St.pouredMl;
+      if (remainingMl < 0) remainingMl = 0;
+      var pourProgress = plannedMl > 0 ? clamp(St.pouredMl / plannedMl, 0, 1)
+        : (St.phase === 'cooling' ? 1 : 0);
+
+      var geometry = {
+        nominalMl: NOMINAL_ML,
+        innerRadiusM: INNER_RADIUS_M,
+        wallThicknessM: t,
+        outerRadiusM: Ro,
+        bottomThicknessM: tb,
+        innerHeightM: INNER_HEIGHT_M,
+        fillHeightM: fillH,
+        bedHeightM: bedH,
+        liquidLayerHeightM: hL,
+        outerHeightM: outerHeightM
+      };
+
+      return {
+        t: St.t,
+        phase: St.phase,
+        pouring: St.phase === 'pouring',
+        pouredMl: St.pouredMl,
+        plannedMl: plannedMl,
+        remainingMl: remainingMl,
+        pourProgress01: pourProgress,
+        totalLiquidMl: totalMl,
+        initialLiquidMl: initLiquidMl,      // стартовая жидкость пресета (для холодного напитка — 200 мл)
+        fillLevel01: clamp((solidMl + totalMl) / NOMINAL_ML, 0, 1),
+        fillHeightM: fillH,                 // дубль для рендера (render.js читает summary.fillHeightM)
+        topLayerIndex: topIdx,
+        liquidTemps: liqTemps,
+        wallTemps: wallTemps,
+        bottomTemps: bottomTemps,
+        layerFill01: layerFill,
+        wetWallFraction: wetFrac,
+        topLiquidTempC: topLiq,
+        bottomLiquidTempC: bottomLiq,
+        meanLiquidTempC: meanLiq,
+        minLiquidTempC: minLiq,
+        maxLiquidTempC: maxLiq,
+        liquidMassKgTotal: totalMl * 1e-3,
+        bulkTempC: bulkTempC(),
+        wallAvgC: wallAvg,
+        wallMinC: minW,
+        wallMaxC: maxW,
+        bottomAvgC: bottomAvg,
+        bottomMinC: bottomMin,
+        bottomMaxC: bottomMax,
+        solidTempC: solidDef ? Ts : null,
+        solidMassG: solidDef ? solidDef.massG : 0,
+        solidName: solidDef ? solidDef.name : null,
+        solidWet: solidDef ? hasLiq : false,
+        mugHeatGainJ: mugHeatGain,
+        liquidEnergyJ: liqE,
+        solidEnergyJ: solE,
+        mugEnergyJ: mugE,
+        storedEnergyJ: storedE,
+        energy: {
+          initialJ: initialE,
+          inputJ: inputE,
+          storedJ: storedE,
+          ambientLossJ: St.lostAmbientJ,
+          evapLossJ: St.lostEvapJ,
+          balanceErrorJ: balanceErr
+        },
+        ambientLossW: St.lastAmbientW,
+        evapLossW: St.lastEvapW,
+        evapRateGPerHour: St.lastEvapRateGPerHour,
+        evaporatedG: St.evaporatedKg * 1000,
+        netLossW: St.lastAmbientW + St.lastEvapW,
+        bulkRateCPerMin: St.phase === 'ready' ? 0 : St.lastBulkRateCPerMin,
+        geometry: geometry
+      };
+    }
+
+    /* =====================================================================
+     * 11. ПУБЛИЧНЫЙ ОБЪЕКТ СИМУЛЯЦИИ
+     * ===================================================================== */
+    var sim = {
+      config: config,
+      preset: preset,
+      material: material,
+      // числовые массивы состояния (живые ссылки)
+      liquidMassKg: m,                  // Float64Array(8), кг, снизу вверх
+      liquidTempC: Tl,                  // Float64Array(8), °C
+      wallTempC: Tw,                    // Float64Array(8), °C, снизу вверх
+      bottomTempC: Tb,                  // Float64Array(2), °C: [центр, периферия]
+      bedVolumeMl: solidMl,
+      liquidCapacityMl: liquidCapacityMl,
+      availableWaterMl: availableWaterMl,
+      totalLiquidCapacityMl: liquidCapacityMl,
+      startPour: startPour,
+      advance: advance,
+      getSummary: getSummary
+    };
+
+    // Скалярные поля состояния — через геттеры, чтобы всегда быть синхронными с внутренним St.
+    function defineRO(name, getter) {
+      Object.defineProperty(sim, name, { get: getter, enumerable: true });
+    }
+    defineRO('t', function () { return St.t; });
+    defineRO('phase', function () { return St.phase; });
+    defineRO('pouredMl', function () { return St.pouredMl; });
+    defineRO('remainingMl', function () { var r = plannedMl - St.pouredMl; return r > 0 ? r : 0; });
+    defineRO('solidTempC', function () { return Ts; });
+    defineRO('evaporatedKg', function () { return St.evaporatedKg; });
+    defineRO('lostAmbientJ', function () { return St.lostAmbientJ; });
+    defineRO('lostEvapJ', function () { return St.lostEvapJ; });
+    defineRO('inputJ', function () { return St.inputJ; });
+    defineRO('initialEnergyJ', function () { return St.initialEnergyJ; });
+
+    return sim;
+  }
+
+  var MP = {
+    N_ZONES: N_ZONES,
+    BOTTOM_ZONES: BOTTOM_ZONES,
+    NOMINAL_ML: NOMINAL_ML,
+    MATERIALS: MATERIALS,
+    PRESETS: PRESETS,
+    DEFAULT_CONFIG: DEFAULT_CONFIG,
+    createSimulation: createSimulation,
+    normalizeConfig: normalizeConfig,
+    // Справочно (для тестов и документации):
+    CONSTANTS: {
+      innerRadiusM: INNER_RADIUS_M,
+      innerHeightM: INNER_HEIGHT_M,
+      fillHeightM: FILL_HEIGHT_M,
+      areaM2: AREA_M2,
+      bottomThicknessFactor: BOTTOM_THICKNESS_FACTOR,
+      rhoWater: RHO_W,
+      cpWater: CP_W,
+      kWater: K_W,
+      latentHeatJPerKg: H_FG,
+      relativeHumidity: REL_HUMIDITY,
+      hConvOut: H_CONV_OUT,
+      hConvInAir: H_CONV_IN_AIR,
+      hConvSurf: H_CONV_SURF,
+      hMassSurf: H_MASS_SURF,
+      hWetWall: H_WET_WALL,
+      hWetBottom: H_WET_BOTTOM,
+      hLiqConv: H_LIQ_CONV,
+      gSolidLiquid: G_SOLID_LIQ,
+      gSolidDryTotal: G_SOLID_DRY_TOTAL,
+      pourMixEff: POUR_MIX_EFF,
+      pourMixMinTimeS: POUR_MIX_MIN_TIME,
+      safety: SAFETY,
+      dtMaxS: DT_MAX
+    }
+  };
+
+  return MP;
+});
+
+  </script>
+  <script>
+/* ---- js/render.js ---- */
+/* Термика кружки — псевдо-3D рендерер сцены на Canvas 2D (без внешних зависимостей). */
+(function (root) {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var SCENE_W = 760;
+  var SCENE_H = 600;
+  var CX = 420;
+  var BASE_Y = 512;
+  var PX = 3000;          // пикселей на метр по горизонтали
+  var ZPX = 2500;         // пикселей на метр по вертикали
+  var DEPTH = 0.34;       // сжатие эллипса глубины
+  var ALPHA = 50 * Math.PI / 180; // половина угла вырезанного сектора
+  var SIN_A = Math.sin(ALPHA);
+  var COS_A = Math.cos(ALPHA);
+  var FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+
+  // Тепловая палитра: 0 °C — глубокий синий, 21 °C — фиолетовый, 55–75 °C — оранжевый, 85–100 °C — жёлтый/кремовый.
+  var T_STOPS = [
+    [0, [10, 26, 79]],
+    [8, [24, 58, 158]],
+    [16, [63, 56, 173]],
+    [24, [108, 44, 160]],
+    [34, [160, 40, 126]],
+    [46, [212, 47, 88]],
+    [58, [239, 96, 42]],
+    [72, [247, 148, 26]],
+    [86, [255, 212, 64]],
+    [100, [255, 247, 214]]
+  ];
+
+  var LUT = (function () {
+    var out = [];
+    for (var i = 0; i <= 1000; i++) {
+      var t = i / 10;
+      var k = 0;
+      while (k < T_STOPS.length - 2 && t > T_STOPS[k + 1][0]) k++;
+      var a = T_STOPS[k];
+      var b = T_STOPS[k + 1];
+      var f = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0])));
+      out.push([
+        a[1][0] + (b[1][0] - a[1][0]) * f,
+        a[1][1] + (b[1][1] - a[1][1]) * f,
+        a[1][2] + (b[1][2] - a[1][2]) * f
+      ]);
+    }
+    return out;
+  })();
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function thermalRgb(tempC) {
+    var x = clamp(tempC, 0, 100) * 10;
+    var i = Math.min(999, Math.floor(x));
+    var f = x - i;
+    var a = LUT[i];
+    var b = LUT[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+
+  function shade(rgb, mul, white) {
+    mul = mul === undefined ? 1 : mul;
+    white = white || 0;
+    return [
+      Math.round(clamp(rgb[0] * mul + (255 - rgb[0]) * white, 0, 255)),
+      Math.round(clamp(rgb[1] * mul + (255 - rgb[1]) * white, 0, 255)),
+      Math.round(clamp(rgb[2] * mul + (255 - rgb[2]) * white, 0, 255))
+    ];
+  }
+
+  function css(rgb, alpha) {
+    alpha = alpha === undefined ? 1 : alpha;
+    return 'rgba(' + Math.round(rgb[0]) + ',' + Math.round(rgb[1]) + ',' + Math.round(rgb[2]) + ',' + alpha + ')';
+  }
+
+  function thermalCss(tempC, mul, white, alpha) {
+    return css(shade(thermalRgb(tempC), mul, white), alpha);
+  }
+
+  function colorScale(rgb, mul, alpha) {
+    return css(shade(rgb, mul === undefined ? 1 : mul, 0), alpha);
+  }
+
+  // Проекция: x — вправо, y — вглубь (положительное — дальше от зрителя), z — вверх от внешнего основания.
+  function proj(x, y, z) {
+    return [CX + x * PX, BASE_Y - y * DEPTH * PX - z * ZPX];
+  }
+
+  function polar(r, phi, z) {
+    return proj(r * Math.sin(phi), -r * Math.cos(phi), z);
+  }
+
+  function yAt(z) {
+    return BASE_Y - z * ZPX;
+  }
+
+  function arcPts(r, z, steps) {
+    steps = steps || 44;
+    var pts = [];
+    for (var i = 0; i <= steps; i++) {
+      var phi = ALPHA + (TAU - 2 * ALPHA) * (i / steps);
+      pts.push(polar(r, phi, z));
+    }
+    return pts;
+  }
+
+  function tracePoly(ctx, pts) {
+    ctx.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.closePath();
+  }
+
+  function bandPoly(r, zLo, zHi, steps) {
+    var top = arcPts(r, zHi, steps);
+    var bot = arcPts(r, zLo, steps);
+    return top.concat(bot.reverse());
+  }
+
+  function pointInPoly(x, y, poly) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1];
+      var xj = poly[j][0], yj = poly[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function fmtT(temp) {
+    return Math.round(temp) + '°';
+  }
+
+  function createSceneRenderer(canvas) {
+    var ctx = canvas.getContext('2d', { alpha: false });
+    var state = {
+      ctx: ctx,
+      highlightKey: null,
+      streamAlpha: 0,
+      regions: [],
+      regionPolys: {},
+      scale: 0
+    };
+
+    function ensureSize() {
+      var cssW = canvas.clientWidth || SCENE_W;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var scale = Math.min(dpr, Math.sqrt(1400000 / (SCENE_W * SCENE_H)));
+      if (cssW > 0) {
+        var pxW = Math.round(cssW * dpr);
+        scale = Math.min(dpr, pxW / SCENE_W, Math.sqrt(1400000 / (SCENE_W * SCENE_H)));
+        scale = Math.max(scale, 0.6);
+      }
+      var w = Math.round(SCENE_W * scale);
+      var h = Math.round(SCENE_H * scale);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      state.scale = canvas.width / SCENE_W;
+    }
+
+    function addRegion(key, label, tempC, detail, poly) {
+      var reg = { key: key, label: label, tempC: tempC, detail: detail, poly: poly };
+      state.regions.push(reg);
+      if (!state.regionPolys[key]) state.regionPolys[key] = [];
+      state.regionPolys[key].push(poly);
+    }
+
+    function drawBackground() {
+      var g = ctx.createLinearGradient(0, 0, 0, SCENE_H);
+      g.addColorStop(0, '#121c28');
+      g.addColorStop(0.55, '#0c131c');
+      g.addColorStop(1, '#080d13');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+      var glow = ctx.createRadialGradient(CX, 250, 20, CX, 300, 400);
+      glow.addColorStop(0, 'rgba(255,150,70,0.11)');
+      glow.addColorStop(0.5, 'rgba(80,125,190,0.055)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+      // Едва заметная студийная линия стола.
+      var line = ctx.createLinearGradient(80, 0, SCENE_W - 80, 0);
+      line.addColorStop(0, 'rgba(255,255,255,0)');
+      line.addColorStop(0.5, 'rgba(255,255,255,0.055)');
+      line.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(90, 556);
+      ctx.lineTo(SCENE_W - 60, 556);
+      ctx.stroke();
+
+      var v = ctx.createRadialGradient(SCENE_W / 2, SCENE_H * 0.48, SCENE_H * 0.25, SCENE_W / 2, SCENE_H * 0.5, SCENE_W * 0.74);
+      v.addColorStop(0, 'rgba(0,0,0,0)');
+      v.addColorStop(1, 'rgba(0,0,0,0.4)');
+      ctx.fillStyle = v;
+      ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    }
+
+    function drawShadow(geo) {
+      var rOutPx = geo.outerRadiusM * PX;
+      ctx.save();
+      ctx.translate(CX + 16, BASE_Y + 16);
+      ctx.scale(1, 0.34);
+      var g = ctx.createRadialGradient(0, 0, rOutPx * 0.45, 0, 0, rOutPx * 1.75);
+      g.addColorStop(0, 'rgba(0,0,0,0.62)');
+      g.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOutPx * 1.75, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHandle(summary, geo, isGlass) {
+      var t = geo.wallThicknessM;
+      var x0 = CX + geo.outerRadiusM * PX - 9;
+      var yT = yAt(t + geo.innerHeightM * 0.82);
+      var yB = yAt(t + geo.innerHeightM * 0.16);
+      var ext = geo.outerRadiusM * PX * 0.72;
+      var wall = summary.wallTemps;
+
+      function path(ox, oy) {
+        ctx.beginPath();
+        ctx.moveTo(x0 + ox, yT + oy);
+        ctx.bezierCurveTo(x0 + ext * 1.05 + ox, yT - 6 + oy, x0 + ext * 1.22 + ox, yT + (yB - yT) * 0.24 + oy, x0 + ext + ox, yT + (yB - yT) * 0.5 + oy);
+        ctx.bezierCurveTo(x0 + ext * 0.84 + ox, yT + (yB - yT) * 0.78 + oy, x0 + ext * 0.6 + ox, yB + 3 + oy, x0 + ox, yB + oy);
+      }
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(3,7,11,0.6)';
+      ctx.lineWidth = 31;
+      path(0, 0);
+      ctx.stroke();
+
+      var g = ctx.createLinearGradient(0, yT, 0, yB);
+      g.addColorStop(0, thermalCss(wall[6], isGlass ? 0.95 : 1.02, isGlass ? 0.08 : 0));
+      g.addColorStop(0.32, thermalCss(wall[5], 0.92, isGlass ? 0.06 : 0));
+      g.addColorStop(0.68, thermalCss(wall[3], 0.86, 0));
+      g.addColorStop(1, thermalCss(wall[1], 0.8, 0));
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 24;
+      path(0, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255,255,255,' + (isGlass ? 0.3 : 0.2) + ')';
+      ctx.lineWidth = 4.5;
+      path(-5, -5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function bandGradient(rgb, x0, x1, kind, alpha) {
+      var g = ctx.createLinearGradient(x0, 0, x1, 0);
+      if (kind === 'inner') {
+        g.addColorStop(0, colorScale(rgb, 0.46, alpha));
+        g.addColorStop(0.3, colorScale(rgb, 0.68, alpha));
+        g.addColorStop(0.62, colorScale(rgb, 0.6, alpha));
+        g.addColorStop(1, colorScale(rgb, 0.44, alpha));
+      } else {
+        g.addColorStop(0, colorScale(rgb, 0.64, alpha));
+        g.addColorStop(0.26, colorScale(rgb, 0.92, alpha));
+        g.addColorStop(0.5, colorScale(rgb, 1.02, alpha));
+        g.addColorStop(0.76, colorScale(rgb, 0.86, alpha));
+        g.addColorStop(1, colorScale(rgb, 0.66, alpha));
+      }
+      return g;
+    }
+
+    function drawOuterBody(summary, geo, mat) {
+      var wall = summary.wallTemps;
+      var T = geo.bottomThicknessM;
+      var H = geo.innerHeightM;
+      var rOut = geo.outerRadiusM;
+      var dz = H / wall.length;
+      var rOutPx = rOut * PX;
+      var hat = mat.id === 'glass';
+      var alpha = hat ? 0.8 : 1;
+
+      // Наружная поверхность рисуется одним гладким силуэтом (без «ступенек» на зонах):
+      // температура вдоль высоты задаётся вертикальным градиентом по 8 зонам стенки.
+      var zTop = T + H + 0.0001;
+      var outerPoly = bandPoly(rOut, 0, zTop, 64);
+      var yBottom = yAt(0);
+      var yTopPx = yAt(zTop);
+      var wallGrad = ctx.createLinearGradient(0, yTopPx, 0, yBottom);
+      var footFrac = T / zTop;
+      wallGrad.addColorStop(0, thermalCss(wall[wall.length - 1], 1.04, 0.04, alpha));
+      for (var jj = wall.length - 1; jj >= 0; jj--) {
+        var midZ = T + (jj + 0.5) * dz;
+        var frac = clamp((zTop - midZ) / zTop, 0.001, 0.999);
+        wallGrad.addColorStop(frac, thermalCss(wall[jj], jj % 2 ? 0.98 : 0.93, 0.02, alpha));
+      }
+      wallGrad.addColorStop(clamp(1 - footFrac * 0.55, 0.98, 0.995), thermalCss(wall[0], 0.84, 0, alpha));
+      wallGrad.addColorStop(1, thermalCss(wall[0], 0.7, 0, alpha));
+      ctx.fillStyle = wallGrad;
+      tracePoly(ctx, outerPoly);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(3,7,11,0.42)';
+      ctx.lineWidth = 1.2;
+      tracePoly(ctx, outerPoly);
+      ctx.stroke();
+
+      // Зоны стенки для наведения/нажатия: 1 основание + 8 зон по высоте.
+      addRegion('wall-0', 'Стенка · зона 1 из 8 (снизу)', wall[0], 'основание кружки', bandPoly(rOut, 0, T + 0.0001, 48));
+      for (var j = 0; j < wall.length; j++) {
+        var zLo = T + j * dz;
+        var zHi = zLo + dz;
+        addRegion('wall-' + j, 'Стенка · зона ' + (j + 1) + ' из 8 (снизу)', wall[j], 'наружная поверхность', bandPoly(rOut, zLo, zHi, 64));
+      }
+
+      // Материальный блик, цилиндрическая светотень и текстура поверх тепловой карты.
+      ctx.save();
+      tracePoly(ctx, outerPoly);
+      ctx.clip();
+      var cyl = ctx.createLinearGradient(CX - rOutPx, 0, CX + rOutPx, 0);
+      cyl.addColorStop(0, 'rgba(3,6,10,0.42)');
+      cyl.addColorStop(0.12, 'rgba(3,6,10,0.1)');
+      cyl.addColorStop(0.3, 'rgba(255,255,255,0.05)');
+      cyl.addColorStop(0.55, 'rgba(255,255,255,0.0)');
+      cyl.addColorStop(0.8, 'rgba(3,6,10,0.12)');
+      cyl.addColorStop(1, 'rgba(3,6,10,0.46)');
+      ctx.fillStyle = cyl;
+      ctx.fillRect(CX - rOutPx - 4, yAt(zTop) - rOutPx * DEPTH - 4, rOutPx * 2 + 8, zTop * ZPX + rOutPx * DEPTH * 2 + 12);
+      var shine;
+      if (mat.id === 'steel') {
+        shine = 'rgba(255,255,255,0.34)';
+      } else if (mat.id === 'glass') {
+        shine = 'rgba(255,255,255,0.28)';
+      } else if (mat.id === 'paper') {
+        shine = 'rgba(255,255,255,0.04)';
+      } else {
+        shine = 'rgba(255,255,255,0.11)';
+      }
+      var hg = ctx.createLinearGradient(CX - rOutPx, 0, CX + rOutPx, 0);
+      hg.addColorStop(0, 'rgba(255,255,255,0)');
+      hg.addColorStop(0.14, shine);
+      hg.addColorStop(0.2, 'rgba(255,255,255,0)');
+      hg.addColorStop(0.72, 'rgba(255,255,255,0)');
+      hg.addColorStop(0.84, shine);
+      hg.addColorStop(0.9, 'rgba(255,255,255,0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(CX - rOutPx, yAt(T + H) - rOutPx * DEPTH - 4, rOutPx * 2, T * ZPX + H * ZPX + rOutPx * DEPTH * 2 + 12);
+      if (mat.id === 'paper') {
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.lineWidth = 1;
+        for (var f = 0; f < 6; f++) {
+          var yy = yAt(T + H * (0.14 + f * 0.145)) + f * 3;
+          ctx.beginPath();
+          ctx.moveTo(CX - rOutPx - 6, yy);
+          ctx.lineTo(CX + rOutPx + 6, yy + 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function contentTopZ(summary, geo) {
+      return geo.bottomThicknessM + clamp(summary.fillHeightM, 0, geo.fillHeightM);
+    }
+
+    function drawInnerSurfaces(summary, geo, mat) {
+      var wall = summary.wallTemps;
+      var T = geo.bottomThicknessM;
+      var H = geo.innerHeightM;
+      var rIn = geo.innerRadiusM;
+      var rOut = geo.outerRadiusM;
+      var dz = H / wall.length;
+      var topZ = contentTopZ(summary, geo);
+      var isGlass = mat.id === 'glass';
+      var alpha = isGlass ? 0.72 : 1;
+      var rInPx = rIn * PX;
+
+      // Внутренняя поверхность задней стенки — видна только выше содержимого.
+      // Рисуется одним гладким силуэтом: температура по высоте берётся из 8 зон стенки,
+      // а цилиндрическая светотень накладывается горизонтальным градиентом внутри клипа.
+      var zInnerHi = T + H - 0.0003;
+      if (zInnerHi - topZ > 0.0005) {
+        var innerPoly = bandPoly(rIn, topZ, zInnerHi, 64);
+        var inGrad = ctx.createLinearGradient(0, yAt(zInnerHi), 0, yAt(topZ));
+        var inSpan = zInnerHi - topZ;
+        for (var j = wall.length - 1; j >= 0; j--) {
+          var zMid = T + (j + 0.5) * dz;
+          var fMid = clamp((zInnerHi - zMid) / inSpan, 0, 1);
+          inGrad.addColorStop(fMid, thermalCss(wall[j], 0.88, 0, alpha));
+        }
+        ctx.fillStyle = inGrad;
+        tracePoly(ctx, innerPoly);
+        ctx.fill();
+        ctx.save();
+        tracePoly(ctx, innerPoly);
+        ctx.clip();
+        var inShade = ctx.createLinearGradient(CX - rInPx, 0, CX + rInPx, 0);
+        inShade.addColorStop(0, 'rgba(3,6,12,0.52)');
+        inShade.addColorStop(0.24, 'rgba(3,6,12,0.3)');
+        inShade.addColorStop(0.46, 'rgba(255,255,255,0.1)');
+        inShade.addColorStop(0.7, 'rgba(3,6,12,0.12)');
+        inShade.addColorStop(1, 'rgba(3,6,12,0.34)');
+        ctx.fillStyle = inShade;
+        ctx.fillRect(CX - rInPx - 2, yAt(zInnerHi) - rInPx * DEPTH - 4, rInPx * 2 + 4, inSpan * ZPX + rInPx * DEPTH * 2 + 12);
+        ctx.restore();
+      }
+
+      // Верхний торец (ободок) кружки.
+      var rimZ = T + H;
+      var rimPoly = arcPts(rOut, rimZ, 44).concat(arcPts(rIn, rimZ, 44).reverse());
+      ctx.fillStyle = thermalCss(wall[wall.length - 1], 1.14, isGlass ? 0.2 : 0.1, isGlass ? 0.94 : 1);
+      tracePoly(ctx, rimPoly);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      tracePoly(ctx, rimPoly);
+      ctx.stroke();
+      addRegion('wall-' + (wall.length - 1), 'Стенка · зона ' + wall.length + ' из 8 (снизу)', wall[wall.length - 1], 'верхний ободок кружки', rimPoly);
+    }
+
+    function drawSpeckles(ctx, poly, baseTemp, wet) {
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (var i = 0; i < poly.length; i++) {
+        if (poly[i][0] < minX) minX = poly[i][0];
+        if (poly[i][0] > maxX) maxX = poly[i][0];
+        if (poly[i][1] < minY) minY = poly[i][1];
+        if (poly[i][1] > maxY) maxY = poly[i][1];
+      }
+      var rgb = thermalRgb(baseTemp);
+      var w = maxX - minX;
+      var h = maxY - minY;
+      ctx.save();
+      tracePoly(ctx, poly);
+      ctx.clip();
+      for (var k = 0; k < 46; k++) {
+        var bx = minX + ((k * 0.754877 + 0.137) % 1) * w;
+        var by = minY + ((k * 0.569840 + 0.271) % 1) * h;
+        var rr = 1.1 + ((k * 0.371 + 0.13) % 1) * 2.2;
+        ctx.fillStyle = k % 3 === 0
+          ? css(shade(rgb, 1.34, 0.08), wet ? 0.45 : 0.62)
+          : css(shade(rgb, 0.5, 0), wet ? 0.5 : 0.68);
+        ctx.beginPath();
+        ctx.arc(bx, by, rr, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawInnerBottom(summary, geo, mat) {
+      var hasLiquid = summary.totalLiquidMl > 0.02;
+      if (hasLiquid) return;
+      var T = geo.bottomThicknessM;
+      var rIn = geo.innerRadiusM;
+      var rInPx = rIn * PX;
+      var ry = rInPx * DEPTH;
+      var bedH = geo.bedHeightM || 0;
+      var bottom = summary.bottomTemps;
+      var avg = (bottom[0] + bottom[1]) / 2;
+
+      // Внутреннее дно.
+      var floorPoly = [proj(0, 0, T)].concat(arcPts(rIn, T, 40));
+      var rgb = thermalRgb(avg);
+      var g = ctx.createLinearGradient(CX - rInPx, yAt(T) - ry, CX + rInPx, yAt(T) + ry);
+      g.addColorStop(0, css(shade(rgb, 0.72, 0), 1));
+      g.addColorStop(0.5, css(shade(rgb, 0.95, 0.03), 1));
+      g.addColorStop(1, css(shade(rgb, 0.6, 0), 1));
+      ctx.fillStyle = g;
+      tracePoly(ctx, floorPoly);
+      ctx.fill();
+      addRegion('bottom-inner', 'Внутренняя поверхность дна', avg, 'сухая · тепло идёт в основание', floorPoly);
+
+      if (bedH > 0 && summary.solidTempC != null) {
+        var zBed = T + bedH;
+        var topPoly = [proj(0, 0, zBed)].concat(arcPts(rIn, zBed, 40));
+        var sRgb = thermalRgb(summary.solidTempC);
+        var sg = ctx.createLinearGradient(CX - rInPx, yAt(zBed) - ry, CX + rInPx, yAt(zBed) + ry);
+        sg.addColorStop(0, css(shade(sRgb, 1.1, 0.1), 1));
+        sg.addColorStop(0.55, css(shade(sRgb, 1.0, 0.04), 1));
+        sg.addColorStop(1, css(shade(sRgb, 0.8, 0), 1));
+        ctx.fillStyle = sg;
+        tracePoly(ctx, topPoly);
+        ctx.fill();
+        drawSpeckles(ctx, topPoly, summary.solidTempC, false);
+        addRegion('solid', summary.solidName || 'Наполнитель', summary.solidTempC, 'сухой наполнитель на дне', topPoly);
+      }
+    }
+
+    function drawCutFaces(summary, geo, mat) {
+      var T = geo.bottomThicknessM;
+      var H = geo.innerHeightM;
+      var rIn = geo.innerRadiusM;
+      var rOut = geo.outerRadiusM;
+      var dz = H / summary.wallTemps.length;
+      var bedH = geo.bedHeightM || 0;
+      var liqH = geo.liquidLayerHeightM || 0;
+      var wall = summary.wallTemps;
+      var liq = summary.liquidTemps;
+      var bottom = summary.bottomTemps;
+      var layerFill = summary.layerFill01;
+      var sides = [1, -1];
+      var isGlass = mat.id === 'glass';
+      var wallAlpha = isGlass ? 0.95 : 1;
+      var rBoundary = rIn / Math.SQRT2;
+
+      function facePoly(side, r0, r1, z0, z1) {
+        var phi = side * ALPHA;
+        return [polar(r0, phi, z1), polar(r1, phi, z1), polar(r1, phi, z0), polar(r0, phi, z0)];
+      }
+
+      function fillFace(side, r0, r1, z0, z1, rgb, light, alpha) {
+        var poly = facePoly(side, r0, r1, z0, z1);
+        var xa = CX + side * r0 * SIN_A * PX;
+        var xb = CX + side * r1 * SIN_A * PX;
+        var g = ctx.createLinearGradient(xa, 0, xb, 0);
+        var c0 = shade(rgb, light * (side > 0 ? 1.02 : 0.92));
+        var c1 = shade(rgb, light * (side > 0 ? 0.87 : 0.72));
+        g.addColorStop(0, css(c0, alpha));
+        g.addColorStop(1, css(c1, alpha));
+        ctx.fillStyle = g;
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 0.65;
+        tracePoly(ctx, poly);
+        ctx.fill();
+        ctx.stroke();
+        return poly;
+      }
+
+      // 1. Дно в разрезе: 2 температурные зоны + нижний поясок стенки.
+      for (var si = 0; si < sides.length; si++) {
+        var s = sides[si];
+        var light = s > 0 ? 1.06 : 0.84;
+        var pCenter = fillFace(s, 0, rBoundary, 0, T, thermalRgb(bottom[0]), light, 1);
+        addRegion('bottom-center', 'Дно · центральная зона', bottom[0], 'нижняя поверхность под содержимым', pCenter);
+        var pOuter = fillFace(s, rBoundary, rIn, 0, T, thermalRgb(bottom[1]), s > 0 ? 1.0 : 0.8, 1);
+        addRegion('bottom-outer', 'Дно · периферийная зона', bottom[1], 'нижняя поверхность у стенок', pOuter);
+        var pFoot = fillFace(s, rIn, rOut, 0, T, thermalRgb(wall[0]), s > 0 ? 0.86 : 0.68, wallAlpha);
+        addRegion('wall-0', 'Стенка · зона 1 из 8 (снизу)', wall[0], 'нижний поясок у дна', pFoot);
+      }
+
+      // 2. Слой наполнителя у дна (сухой или намокший).
+      if (bedH > 0 && summary.solidTempC != null) {
+        for (var sb = 0; sb < sides.length; sb++) {
+          var sbSide = sides[sb];
+          var solidPoly = fillFace(sbSide, 0, rIn, T, T + bedH, thermalRgb(summary.solidTempC), sbSide > 0 ? 1.05 : 0.82, 1);
+          drawSpeckles(ctx, solidPoly, summary.solidTempC, !!summary.solidWet);
+          addRegion('solid', summary.solidName || 'Наполнитель', summary.solidTempC,
+            summary.solidWet ? 'наполнитель у дна · намок и отдаёт тепло' : 'наполнитель у дна · пока сухой', solidPoly);
+        }
+      }
+
+      // 3. Слои жидкости.
+      if (liqH > 0) {
+        for (var sl = 0; sl < sides.length; sl++) {
+          var ls = sides[sl];
+          for (var i = 0; i < liq.length; i++) {
+            var f = clamp(layerFill[i] || 0, 0, 1);
+            if (f <= 0.001) continue;
+            var z0 = T + bedH + i * liqH;
+            var z1 = z0 + liqH * f;
+            var lp = fillFace(ls, 0, rIn, z0, z1, thermalRgb(liq[i]), ls > 0 ? 1.06 : 0.8, 1);
+            var detail = f < 0.995 ? 'заполнен на ' + Math.round(f * 100) + '%' : (i === 0 ? 'самый нижний слой, у дна' : 'слой ' + (i + 1) + ' из 8, снизу вверх');
+            addRegion('liq-' + i, 'Жидкость · слой ' + (i + 1) + ' из 8 (снизу)', liq[i], detail, lp);
+          }
+        }
+      }
+
+      // 4. Стенка в разрезе: 8 зон по высоте.
+      for (var sw = 0; sw < sides.length; sw++) {
+        var ws = sides[sw];
+        for (var j = 0; j < wall.length; j++) {
+          var wz0 = T + j * dz;
+          var wz1 = wz0 + dz;
+          var wp = fillFace(ws, rIn, rOut, wz0, wz1, thermalRgb(wall[j]), ws > 0 ? 1.05 : 0.78, wallAlpha);
+          var wet = summary.wetWallFraction[j] || 0;
+          var wetText = wet > 0.97 ? 'смочена жидкостью' : wet > 0.03 ? 'смочена частично' : 'сухая';
+          addRegion('wall-' + j, 'Стенка · зона ' + (j + 1) + ' из 8 (снизу)', wall[j], wetText, wp);
+        }
+        // Тонкие швы между зонами на срезе стенки.
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+        ctx.lineWidth = 1;
+        for (var k = 0; k <= wall.length; k++) {
+          var zz = T + k * dz;
+          var a = polar(rIn, ws * ALPHA, zz);
+          var b = polar(rOut, ws * ALPHA, zz);
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawLiquidTop(summary, geo, visualTime) {
+      var hasLiquid = summary.totalLiquidMl > 0.02;
+      if (!hasLiquid) return;
+      var rIn = geo.innerRadiusM;
+      var rInPx = rIn * PX;
+      var ry = rInPx * DEPTH;
+      var zTop = contentTopZ(summary, geo);
+      var yc = yAt(zTop);
+      var center = [CX, yc];
+      var arc = arcPts(rIn, zTop, 48);
+      var poly = [center].concat(arc);
+      var rgb = thermalRgb(summary.topLiquidTempC);
+      var g = ctx.createLinearGradient(CX - rInPx, yc - ry, CX + rInPx, yc + ry);
+      g.addColorStop(0, css(shade(rgb, 1.1, 0.14), 1));
+      g.addColorStop(0.5, css(shade(rgb, 1.02, 0.06), 1));
+      g.addColorStop(1, css(shade(rgb, 0.82, 0), 1));
+
+      ctx.save();
+      tracePoly(ctx, poly);
+      ctx.fillStyle = g;
+      ctx.fill();
+      tracePoly(ctx, poly);
+      ctx.clip();
+
+      // Мягкий блик у дальней кромки поверхности.
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(CX, yc, rInPx * 0.86, ry * 0.86, 0, Math.PI * 1.12, Math.PI * 1.86);
+      ctx.stroke();
+
+      // Круги от струи.
+      if (summary.pouring && state.streamAlpha > 0.03) {
+        for (var k = 0; k < 3; k++) {
+          var ph = ((visualTime * 1.7 + k / 3) % 1 + 1) % 1;
+          var rx = 8 + ph * 46;
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.42 * (1 - ph) * state.streamAlpha).toFixed(3) + ')';
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.ellipse(CX + 4, yc + 1.5, rx, rx * DEPTH, 0, 0, TAU);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      addRegion('liquid-top', 'Поверхность жидкости', summary.topLiquidTempC, 'верхний слой · испарение и теплоотдача в воздух', poly);
+    }
+
+    function drawSteam(summary, geo, visualTime) {
+      if (summary.topLiquidTempC == null) return;
+      var sK = clamp((summary.evapRateGPerHour - 2.5) / 24, 0, 1);
+      if (sK < 0.025) return;
+      var rInPx = geo.innerRadiusM * PX;
+      var zTop = contentTopZ(summary, geo);
+      var baseY = yAt(zTop) - rInPx * DEPTH * 0.58;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (var k = 0; k < 4; k++) {
+        var ph = ((visualTime * 0.13 + k * 0.27) % 1 + 1) % 1;
+        var bx = CX + (k - 1.5) * rInPx * 0.34 + Math.sin(ph * TAU + k * 1.9) * 10;
+        var topY = baseY - 30 - ph * 122;
+        var a = Math.sin(Math.PI * ph) * (0.07 + sK * 0.24);
+        ctx.strokeStyle = 'rgba(236,245,255,' + a.toFixed(3) + ')';
+        ctx.lineWidth = 6 + ph * 7;
+        ctx.beginPath();
+        ctx.moveTo(bx, baseY + 4);
+        ctx.bezierCurveTo(bx - 10, baseY - 26 - ph * 18, bx + 18 + Math.sin(ph * TAU + k) * 14, topY + 38, bx - 4 + Math.sin(ph * TAU + k * 2) * 13, topY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawStream(summary, geo, sim, visualTime) {
+      if (state.streamAlpha <= 0.02) return;
+      var a = state.streamAlpha;
+      var topZ = contentTopZ(summary, geo);
+      var impactX = CX + 4;
+      var impactY = yAt(topZ) + 2;
+      var startX = CX + 44;
+      var startY = -6;
+      var midY = (startY + impactY) / 2;
+      var w = 5 + clamp((sim.config.flowMlS || 15) / 5, 1, 8);
+      var wob = Math.sin(visualTime * 21) * 1.2 * a;
+
+      function streamPath(ox) {
+        ctx.beginPath();
+        ctx.moveTo(startX + ox, startY);
+        ctx.quadraticCurveTo(startX - 6 + ox + wob, midY, impactX + ox, impactY);
+      }
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      var sg = ctx.createLinearGradient(0, 0, 0, impactY);
+      sg.addColorStop(0, 'rgba(215,240,255,0)');
+      sg.addColorStop(0.08, css([215, 240, 255], 0.88 * a));
+      sg.addColorStop(0.6, css([187, 226, 255], 0.72 * a));
+      sg.addColorStop(1, css([232, 247, 255], 0.86 * a));
+
+      streamPath(0);
+      ctx.strokeStyle = 'rgba(140,205,255,' + (0.18 * a).toFixed(3) + ')';
+      ctx.lineWidth = w + 7;
+      ctx.stroke();
+
+      streamPath(0);
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = w;
+      ctx.stroke();
+
+      streamPath(-1.4);
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.62 * a).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1.4, w * 0.3);
+      ctx.stroke();
+
+      for (var k = 0; k < 5; k++) {
+        var p = ((visualTime * 2.6 + k * 0.21) % 1 + 1) % 1;
+        var dx = impactX + (k - 2) * 10 * (0.35 + p * 0.8);
+        var dy = impactY - 10 - 28 * p + 46 * p * p;
+        ctx.fillStyle = 'rgba(214,242,255,' + (0.5 * (1 - p) * a).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.3 - 1.3 * p, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawHighlight() {
+      if (!state.highlightKey) return;
+      var polys = state.regionPolys[state.highlightKey];
+      if (!polys || !polys.length) return;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      for (var i = 0; i < polys.length; i++) {
+        tracePoly(ctx, polys[i]);
+        ctx.strokeStyle = 'rgba(4,8,12,0.65)';
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+        tracePoly(ctx, polys[i]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawLeader(fromX, fromY, toX, toY) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(fromX + 12, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.beginPath();
+      ctx.arc(toX, toY, 2.6, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPill(x, y, text, accentTemp) {
+      ctx.save();
+      ctx.font = '700 21px ' + FONT;
+      var textW = ctx.measureText(text).width;
+      var h = 37;
+      var padL = 13;
+      var dot = 8;
+      var gap = 8;
+      var padR = 14;
+      var w = padL + dot + gap + textW + padR;
+      if (x + w > SCENE_W - 10) x = SCENE_W - 10 - w;
+      if (x < 10) x = 10;
+      if (y < 8) y = 8;
+      var ar = thermalRgb(accentTemp);
+      roundRect(ctx, x, y, w, h, 12);
+      ctx.fillStyle = 'rgba(7,11,16,0.82)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = css(shade(ar, 1.06, 0.08), 1);
+      ctx.beginPath();
+      ctx.arc(x + padL + dot / 2, y + h / 2, dot / 2, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#f4f7fa';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, x + padL + dot + gap, y + h / 2 + 0.5);
+      ctx.restore();
+      return { x: x, y: y, w: w, h: h };
+    }
+
+    function drawLabels(summary, geo, sim) {
+      var T = geo.bottomThicknessM;
+      var H = geo.innerHeightM;
+      var rIn = geo.innerRadiusM;
+      var rOut = geo.outerRadiusM;
+      var rInPx = rIn * PX;
+      var ry = rInPx * DEPTH;
+      var hasLiquid = summary.totalLiquidMl > 0.02;
+      var bedH = geo.bedHeightM || 0;
+      var hasSolid = bedH > 0 && summary.solidTempC != null;
+      var topZ = contentTopZ(summary, geo);
+      var topText, topTemp, topAnchor, topY;
+
+      if (hasLiquid) {
+        topText = 'Верх жидкости · ' + fmtT(summary.topLiquidTempC);
+        topTemp = summary.topLiquidTempC;
+        topAnchor = [CX - rInPx * 0.5, yAt(topZ) - ry * 0.42];
+        topY = clamp(yAt(topZ) - ry - 52, 10, 336);
+      } else if (hasSolid) {
+        var shortName = ({ coffee: 'Кофе', tea: 'Чай', cocoa: 'Какао' })[sim.config.presetId] || 'Наполнитель';
+        topText = shortName + ' (сухой) · ' + fmtT(summary.solidTempC);
+        topTemp = summary.solidTempC;
+        topAnchor = [CX - rInPx * 0.42, yAt(T + bedH) - ry * 0.22];
+        topY = clamp(yAt(T + H) - ry - 54, 10, 336);
+      } else {
+        topText = 'Кружка пустая · ' + fmtT(sim.config.roomTempC);
+        topTemp = sim.config.roomTempC;
+        topAnchor = [CX - rInPx * 0.38, yAt(T + H) - ry * 0.38];
+        topY = clamp(yAt(T + H) - ry - 54, 10, 336);
+      }
+
+      var topPill = drawPill(16, topY, topText, topTemp);
+
+      var zW = T + H * 0.5;
+      var targetW = polar((rIn + rOut) / 2, -ALPHA, zW);
+      var wallY = clamp(yAt(zW) - 22, topPill.y + topPill.h + 14, 438);
+      var wallPill = drawPill(16, wallY, 'Стенка · среднее ' + fmtT(summary.wallAvgC), summary.wallAvgC);
+
+      var zB = T * 0.52;
+      var targetB = polar(rIn * 0.62, -ALPHA, zB);
+      var botY = clamp(targetB[1] - 28, wallPill.y + wallPill.h + 12, 488);
+      var botPill = drawPill(16, botY, 'Дно · среднее ' + fmtT(summary.bottomAvgC), summary.bottomAvgC);
+
+      // Линии-выноски от подписей к зонам.
+      drawLeader(wallPill.x + wallPill.w, wallPill.y + wallPill.h / 2, targetW[0], targetW[1]);
+      drawLeader(botPill.x + botPill.w, botPill.y + botPill.h / 2, targetB[0], targetB[1]);
+      drawLeader(topPill.x + topPill.w, topPill.y + topPill.h - 8, topAnchor[0], topAnchor[1]);
+
+      ctx.save();
+      ctx.font = '600 21px ' + FONT;
+      ctx.fillStyle = 'rgba(255,255,255,0.56)';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText('нажмите на зону → °C', SCENE_W - 16, 13);
+      ctx.restore();
+    }
+
+    function reset() {
+      state.streamAlpha = 0;
+      state.highlightKey = null;
+      state.regions = [];
+      state.regionPolys = {};
+      state.lastRegions = [];
+    }
+
+    function render(sim, summary, opts) {
+      opts = opts || {};
+      ensureSize();
+      state.regions = [];
+      state.regionPolys = {};
+      var target = summary.pouring ? 1 : 0;
+      var dtReal = clamp(opts.dtReal || 0, 0, 0.1);
+      if (dtReal > 0) {
+        state.streamAlpha += (target - state.streamAlpha) * Math.min(1, dtReal * 13);
+        if (target === 0 && state.streamAlpha < 0.015) state.streamAlpha = 0;
+        state.streamAlpha = clamp(state.streamAlpha, 0, 1);
+      } else if (summary.phase === 'ready') {
+        state.streamAlpha = 0;
+      }
+
+      var geo = summary.geometry;
+      var mat = sim.material || { id: 'ceramic' };
+      var visualTime = opts.visualTime || 0;
+
+      ctx.setTransform(state.scale, 0, 0, state.scale, 0, 0);
+      ctx.globalAlpha = 1;
+      drawBackground();
+      drawShadow(geo);
+      drawHandle(summary, geo, mat.id === 'glass');
+      drawOuterBody(summary, geo, mat);
+      drawInnerSurfaces(summary, geo, mat);
+      drawInnerBottom(summary, geo, mat);
+      drawCutFaces(summary, geo, mat);
+      drawLiquidTop(summary, geo, visualTime);
+      drawSteam(summary, geo, visualTime);
+      drawStream(summary, geo, sim, visualTime);
+      drawHighlight();
+      drawLabels(summary, geo, sim);
+      state.lastRegions = state.regions;
+    }
+
+    function hitTest(clientX, clientY) {
+      var regions = state.lastRegions || [];
+      if (!regions.length) return null;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      var x = (clientX - rect.left) / rect.width * SCENE_W;
+      var y = (clientY - rect.top) / rect.height * SCENE_H;
+      for (var i = regions.length - 1; i >= 0; i--) {
+        if (pointInPoly(x, y, regions[i].poly)) return regions[i];
+      }
+      return null;
+    }
+
+    return {
+      render: render,
+      hitTest: hitTest,
+      reset: reset,
+      setHighlight: function (key) {
+        state.highlightKey = key || null;
+      },
+      getRegion: function (key) {
+        var regions = state.lastRegions || [];
+        for (var i = 0; i < regions.length; i++) {
+          if (regions[i].key === key) return regions[i];
+        }
+        return null;
+      },
+      getLogicalSize: function () {
+        return { width: SCENE_W, height: SCENE_H };
+      }
+    };
+  }
+
+  root.MugRender = {
+    createSceneRenderer: createSceneRenderer,
+    thermalRgb: thermalRgb,
+    thermalCss: thermalCss,
+    T_STOPS: T_STOPS
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+  </script>
+  <script>
+/* ---- js/chart.js ---- */
+/* Термика кружки — график температур на Canvas 2D. */
+(function (root) {
+  'use strict';
+
+  var W = 760;
+  var H = 280;
+  var FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+  var TIME_WINDOWS = [60, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 172800, 345600];
+  var TIME_STEPS = [5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 43200, 86400, 172800, 345600, 604800, 1209600];
+  var Y_STEPS = [5, 10, 15, 20, 25, 50];
+  var SERIES = [
+    { key: 'solid', color: '#c59bff', width: 2.2 },
+    { key: 'wall', color: '#5cc8ff', width: 2.4 },
+    { key: 'bottom', color: '#ff7b54', width: 2.4 },
+    { key: 'top', color: '#ffcf4a', width: 2.8 }
+  ];
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function fmtTime(sec) {
+    var s = Math.max(0, Math.round(sec));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    if (m >= 60) {
+      var h = Math.floor(m / 60);
+      return h + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '');
+    }
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function chooseTimeAxis(lastT) {
+    var maxT = 60;
+    for (var i = 0; i < TIME_WINDOWS.length; i++) {
+      if (lastT <= TIME_WINDOWS[i]) {
+        maxT = TIME_WINDOWS[i];
+        break;
+      }
+      if (i === TIME_WINDOWS.length - 1) maxT = Math.ceil(lastT / 3600) * 3600;
+    }
+    var step = 0;
+    for (var k = 0; k < TIME_STEPS.length; k++) {
+      if (maxT / TIME_STEPS[k] <= 6) {
+        step = TIME_STEPS[k];
+        break;
+      }
+    }
+    if (!step || step > maxT) {
+      // Очень долгие опыты: не больше 6 делений даже вне таблицы «круглых» шагов.
+      step = niceStep(maxT / 6);
+      if (step > maxT) step = maxT;
+    }
+    return { maxT: maxT, step: step };
+  }
+
+  function niceStep(raw) {
+    if (!(raw > 0)) return 1;
+    var pow = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var m = raw / pow;
+    var nice = m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10;
+    return nice * pow;
+  }
+
+  function chooseYAxis(values) {
+    var lo = Infinity;
+    var hi = -Infinity;
+    for (var i = 0; i < values.length; i++) {
+      if (typeof values[i] === 'number' && isFinite(values[i])) {
+        if (values[i] < lo) lo = values[i];
+        if (values[i] > hi) hi = values[i];
+      }
+    }
+    if (!isFinite(lo) || !isFinite(hi)) {
+      lo = 15;
+      hi = 100;
+    }
+    var rough = Math.max(20, hi - lo + 8);
+    var step = 20;
+    for (var k = 0; k < Y_STEPS.length; k++) {
+      if (rough / Y_STEPS[k] <= 6) {
+        step = Y_STEPS[k];
+        break;
+      }
+    }
+    var yMin = Math.max(0, Math.floor((lo - 3) / step) * step);
+    var yMax = Math.min(110, Math.ceil((hi + 3) / step) * step);
+    if (yMax - yMin < step * 2) yMax = Math.min(110, yMin + step * 2);
+    return { min: yMin, max: yMax, step: step };
+  }
+
+  function createChartRenderer(canvas) {
+    var ctx = canvas.getContext('2d');
+    var size = { w: W, h: H, pxRatio: 1 };
+
+    // Рисуем в CSS-пикселях: тогда подписи осей читаемы и на узком смартфоне,
+    // где canvas шириной ~300 px (а не 760 логических).
+    function ensureSize() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var cssW = canvas.clientWidth || W;
+      var cssH = canvas.clientHeight || cssW * H / W;
+      var pxRatio = Math.min(dpr, Math.sqrt(1100000 / Math.max(1, cssW * cssH)));
+      pxRatio = Math.max(pxRatio, 0.75);
+      var pw = Math.max(1, Math.round(cssW * pxRatio));
+      var ph = Math.max(1, Math.round(cssH * pxRatio));
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+      }
+      size.w = cssW;
+      size.h = cssH;
+      size.pxRatio = canvas.width / cssW;
+    }
+
+    function render(model) {
+      ensureSize();
+      model = model || {};
+      var samples = model.samples || [];
+      var ambient = typeof model.ambientC === 'number' ? model.ambientC : 21;
+      var lastT = samples.length ? samples[samples.length - 1].t : 0;
+      var timeAxis = chooseTimeAxis(lastT);
+
+      var values = [ambient];
+      var hasSolid = false;
+      for (var i = 0; i < samples.length; i++) {
+        var s = samples[i];
+        values.push(s.top, s.bottom, s.wall);
+        if (typeof s.solid === 'number') {
+          values.push(s.solid);
+          hasSolid = true;
+        }
+      }
+      var yAxis = chooseYAxis(values);
+
+      var cw = size.w;
+      var ch = size.h;
+      var narrow = cw < 430;
+      var padL = narrow ? 33 : 46;
+      var padR = narrow ? 8 : 16;
+      var padT = narrow ? 12 : 16;
+      var padB = narrow ? 27 : 36;
+      var tickFont = narrow ? 10.5 : 11.5;
+      var tickFill = '#8796a6';
+      var lineK = narrow ? 0.82 : 1;
+
+      ctx.setTransform(size.pxRatio, 0, 0, size.pxRatio, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+
+      var plotL = padL;
+      var plotR = cw - padR;
+      var plotT = padT;
+      var plotB = ch - padB;
+      var plotW = Math.max(10, plotR - plotL);
+      var plotH = Math.max(10, plotB - plotT);
+
+      function xOf(t) {
+        return plotL + clamp(t / timeAxis.maxT, 0, 1) * plotW;
+      }
+
+      function yOf(temp) {
+        return plotT + (1 - clamp((temp - yAxis.min) / (yAxis.max - yAxis.min), 0, 1)) * plotH;
+      }
+
+      // Сетка и подписи осей.
+      ctx.font = '600 ' + tickFont + 'px ' + FONT;
+      ctx.fillStyle = tickFill;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      ctx.lineWidth = 1;
+      for (var yv = yAxis.min; yv <= yAxis.max + 0.001; yv += yAxis.step) {
+        var gy = Math.round(yOf(yv)) + 0.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.065)';
+        ctx.beginPath();
+        ctx.moveTo(plotL, gy);
+        ctx.lineTo(plotR, gy);
+        ctx.stroke();
+        ctx.fillText(Math.round(yv) + '°', plotL - (narrow ? 6 : 9), gy);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = tickFill;
+      for (var tv = 0; tv <= timeAxis.maxT + 0.001; tv += timeAxis.step) {
+        var gx = xOf(tv);
+        ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+        ctx.beginPath();
+        ctx.moveTo(Math.round(gx) + 0.5, plotT);
+        ctx.lineTo(Math.round(gx) + 0.5, plotB);
+        ctx.stroke();
+        var label = fmtTime(tv);
+        if (tv === 0) {
+          ctx.textAlign = 'left';
+        } else if (tv >= timeAxis.maxT - 0.001) {
+          ctx.textAlign = 'right';
+        } else {
+          ctx.textAlign = 'center';
+        }
+        ctx.fillText(label, gx, plotB + (narrow ? 7 : 10));
+      }
+
+      // Оси.
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotL + 0.5, plotT);
+      ctx.lineTo(plotL + 0.5, plotB + 0.5);
+      ctx.lineTo(plotR, plotB + 0.5);
+      ctx.stroke();
+
+      // Линия комнатной температуры.
+      var roomY = yOf(ambient);
+      if (roomY > plotT && roomY < plotB) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(150,165,182,0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(plotL + 2, roomY);
+        ctx.lineTo(plotR, roomY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!samples.length) {
+        ctx.fillStyle = '#93a2b2';
+        ctx.font = '600 ' + (narrow ? 12 : 14) + 'px ' + FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('График появится после начала заливки', plotL + plotW / 2, plotT + plotH / 2);
+        return;
+      }
+
+      // Кривые температур.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotL, plotT - 2, plotW, plotH + 4);
+      ctx.clip();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      var stride = Math.max(1, Math.ceil(samples.length / 900));
+      for (var si = 0; si < SERIES.length; si++) {
+        var def = SERIES[si];
+        if (def.key === 'solid' && !hasSolid) continue;
+        var started = false;
+        ctx.beginPath();
+        for (var k = 0; k < samples.length; k += stride) {
+          var sm = samples[k];
+          var val = sm[def.key];
+          if (typeof val !== 'number' || !isFinite(val)) {
+            started = false;
+            continue;
+          }
+          var px = xOf(sm.t);
+          var py = yOf(val);
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        }
+        var last = samples[samples.length - 1];
+        var lastVal = last[def.key];
+        if (typeof lastVal === 'number' && isFinite(lastVal)) {
+          if (!started) ctx.moveTo(xOf(last.t), yOf(lastVal));
+          else ctx.lineTo(xOf(last.t), yOf(lastVal));
+        }
+        ctx.strokeStyle = def.color;
+        ctx.lineWidth = def.width * lineK;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Точки на концах линий.
+      var lastSample = samples[samples.length - 1];
+      for (var ei = 0; ei < SERIES.length; ei++) {
+        var d = SERIES[ei];
+        if (d.key === 'solid' && !hasSolid) continue;
+        var lv = lastSample[d.key];
+        if (typeof lv !== 'number' || !isFinite(lv)) continue;
+        var ex = xOf(lastSample.t);
+        var ey = yOf(lv);
+        ctx.beginPath();
+        ctx.arc(ex, ey, 4.6 * lineK, 0, Math.PI * 2);
+        ctx.fillStyle = '#0d141c';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3.1 * lineK, 0, Math.PI * 2);
+        ctx.fillStyle = d.color;
+        ctx.fill();
+      }
+    }
+
+    return { render: render, getLogicalSize: function () { return { width: W, height: H }; } };
+  }
+
+  root.MugChart = { createChartRenderer: createChartRenderer, SERIES: SERIES, chooseTimeAxis: chooseTimeAxis };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+  </script>
+  <script>
+/* ---- js/app.js ---- */
+/* Термика кружки — интерфейс, управление опытом и связь физики с рендером. */
+(function () {
+  'use strict';
+
+  var MP = window.MugPhysics;
+  var MR = window.MugRender;
+  var MC = window.MugChart;
+
+  function byId(id) { return document.getElementById(id); }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  function fail(message) {
+    var box = document.createElement('div');
+    box.className = 'noscript';
+    box.textContent = message;
+    document.body.appendChild(box);
+  }
+
+  if (!MP || !MR || !MC) {
+    fail('Не удалось загрузить модули симулятора. Проверьте, что папка js загружена полностью.');
+    return;
+  }
+
+  var els = {
+    setupFields: byId('setupFields'), presetChips: byId('presetChips'), materialChips: byId('materialChips'),
+    presetNote: byId('presetNote'), materialNote: byId('materialNote'),
+    waterTemp: byId('waterTemp'), waterVolume: byId('waterVolume'), flow: byId('flow'),
+    wallThickness: byId('wallThickness'), roomTemp: byId('roomTemp'),
+    waterTempOut: byId('waterTempOut'), waterVolumeOut: byId('waterVolumeOut'), flowOut: byId('flowOut'),
+    wallThicknessOut: byId('wallThicknessOut'), roomTempOut: byId('roomTempOut'),
+    volumeMaxHint: byId('volumeMaxHint'), pourTimeHint: byId('pourTimeHint'),
+    startBtn: byId('startBtn'), setupHint: byId('setupHint'),
+    pauseBtn: byId('pauseBtn'), pauseLabel: byId('pauseLabel'), resetBtn: byId('resetBtn'),
+    phaseBadge: byId('phaseBadge'), timer: byId('timer'),
+    sceneCard: byId('sceneCard'), setupCard: byId('setupCard'), canvasWrap: byId('canvasWrap'),
+    sceneCanvas: byId('sceneCanvas'), tooltip: byId('zoneTooltip'), tooltipTitle: byId('tooltipTitle'),
+    tooltipTemp: byId('tooltipTemp'), tooltipDetail: byId('tooltipDetail'),
+    chartCanvas: byId('chartCanvas'),
+    legendSolid: byId('legendSolid'),
+    pourResult: byId('pourResult'), pourResultTitle: byId('pourResultTitle'), pourResultText: byId('pourResultText'),
+    balanceNote: byId('balanceNote'), srStatus: byId('srStatus')
+  };
+
+  // ---------- Конфигурация (то, что выбирает пользователь) ----------
+  var def = MP.DEFAULT_CONFIG || {};
+  var cfg = {
+    presetId: def.presetId || 'coffee',
+    materialId: def.materialId || 'ceramic',
+    roomTempC: def.roomTempC != null ? def.roomTempC : 21,
+    wallThicknessMm: def.wallThicknessMm != null ? def.wallThicknessMm : 4,
+    waterTempC: def.waterTempC != null ? def.waterTempC : 93,
+    waterVolumeMl: def.waterVolumeMl != null ? def.waterVolumeMl : 350,
+    flowMlS: def.flowMlS != null ? def.flowMlS : 15
+  };
+  if (!MP.PRESETS[cfg.presetId]) cfg.presetId = Object.keys(MP.PRESETS)[0];
+  if (!MP.MATERIALS[cfg.materialId]) cfg.materialId = Object.keys(MP.MATERIALS)[0];
+
+  // ---------- Состояние опыта ----------
+  var rt = {
+    sim: null, summary: null, started: false, paused: false, speed: 1,
+    history: [], nextSampleT: 0, pourDone: false, pourSnap: null, pourText: '',
+    visualTime: 0, rafId: 0, lastTs: 0, lastScene: 0, lastChart: 0, chartDirty: true,
+    stickyKey: null, hoverKey: null, lastTooltipKey: null
+  };
+
+  var sceneRenderer = MR.createSceneRenderer(els.sceneCanvas);
+  var chartRenderer = MC.createChartRenderer(els.chartCanvas);
+  var textCache = Object.create(null);
+
+  var MATERIAL_SUBS = { ceramic: 'плотная, 4 мм', glass: 'прозрачная, 3 мм', steel: 'металл, 2 мм', paper: 'пористая, 3 мм' };
+  var SHORT_SOLID = { coffee: 'Кофе', tea: 'Чай', cocoa: 'Какао' };
+  var DEFAULT_HINT = 'Параметры фиксируются на время опыта. Вернуть настройки — кнопка «Сброс».';
+  var LOCKED_HINT = 'Параметры зафиксированы. Чтобы изменить их, нажмите «Сброс».';
+
+  // ---------- Форматирование ----------
+  function fmtNum(v, digits) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    return v.toFixed(digits).replace('.', ',');
+  }
+  function fmtIntTemp(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    return Math.round(v) + '°';
+  }
+  function fmtRate(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    if (Math.abs(v) < 0.05) return '0,0 °C/мин';
+    return (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + ' °C/мин';
+  }
+  function fmtRateAbs(v) {
+    if (typeof v !== 'number' || !isFinite(v) || Math.abs(v) < 0.05) return '0,0';
+    return Math.abs(v).toFixed(1).replace('.', ',');
+  }
+  function fmtKjAbs(j) {
+    if (typeof j !== 'number' || !isFinite(j)) return '0,0 кДж';
+    return (Math.abs(j) / 1000).toFixed(1).replace('.', ',') + ' кДж';
+  }
+  function fmtSignedKj(j) {
+    if (typeof j !== 'number' || !isFinite(j) || Math.abs(j) < 50) return '0,0 кДж';
+    return (j < 0 ? '−' : '+') + (Math.abs(j) / 1000).toFixed(1).replace('.', ',') + ' кДж';
+  }
+  function fmtGrams(g) {
+    if (typeof g !== 'number' || !isFinite(g) || g <= 0) return '0';
+    if (g < 0.1) return '<0,1';
+    if (g < 10) return g.toFixed(2).replace('.', ',');
+    return g.toFixed(1).replace('.', ',');
+  }
+  function fmtTimer(t) {
+    var total = Math.max(0, Math.floor((t || 0) + 1e-6));
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function setText(id, text) {
+    if (textCache[id] === text) return;
+    textCache[id] = text;
+    var node = byId(id);
+    if (node) node.textContent = text;
+  }
+  function shortSolidName(s) {
+    return SHORT_SOLID[cfg.presetId] || (s && s.solidName) || 'Наполнитель';
+  }
+
+  // ---------- Пресеты и доступные объёмы ----------
+  function presetStats(presetId) {
+    var p = MP.PRESETS[presetId] || MP.PRESETS[cfg.presetId];
+    var bed = p.solid ? p.solid.massG / p.solid.bulkDensityGPerMl : 0;
+    var liquidCap = (typeof MP.NOMINAL_ML === 'number' ? MP.NOMINAL_ML : 400) - bed;
+    var initMl = p.initialLiquid ? p.initialLiquid.volumeMl : 0;
+    var available = Math.max(0, liquidCap - initMl);
+    return {
+      bedMl: bed, liquidCapMl: liquidCap, initMl: initMl, availableMl: available,
+      uiMaxMl: Math.max(50, Math.floor((available + 1e-6) / 5) * 5)
+    };
+  }
+
+  function currentConfig() {
+    return {
+      presetId: cfg.presetId, materialId: cfg.materialId, roomTempC: cfg.roomTempC,
+      wallThicknessMm: cfg.wallThicknessMm, waterTempC: cfg.waterTempC,
+      waterVolumeMl: cfg.waterVolumeMl, flowMlS: cfg.flowMlS
+    };
+  }
+
+  function makeChip(container, className, title, sub, role) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip ' + className;
+    b.setAttribute('role', role || 'radio');
+    b.setAttribute('aria-checked', 'false');
+    var t = document.createElement('span');
+    t.className = 'chip__title';
+    t.textContent = title;
+    var s = document.createElement('span');
+    s.className = 'chip__sub';
+    s.textContent = sub;
+    b.appendChild(t);
+    b.appendChild(s);
+    container.appendChild(b);
+    return b;
+  }
+
+  function enableArrowNav(container) {
+    container.addEventListener('keydown', function (e) {
+      var keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+      if (keys.indexOf(e.key) === -1) return;
+      var chips = Array.prototype.slice.call(container.querySelectorAll('.chip:not(:disabled)'));
+      var idx = chips.indexOf(document.activeElement);
+      if (idx < 0) return;
+      e.preventDefault();
+      var dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      var next = chips[(idx + dir + chips.length) % chips.length];
+      next.focus();
+      next.click();
+    });
+  }
+
+  function buildControls() {
+    Object.keys(MP.PRESETS).forEach(function (id) {
+      var p = MP.PRESETS[id];
+      var stats = presetStats(id);
+      var sub;
+      if (p.initialLiquid) sub = p.initialLiquid.volumeMl + ' мл при ' + p.initialLiquid.tempC + ' °C';
+      else if (p.solid) sub = p.solid.massG + ' г · до ' + stats.uiMaxMl + ' мл воды';
+      else sub = 'до ' + stats.uiMaxMl + ' мл воды';
+      var b = makeChip(els.presetChips, 'chip--preset', p.shortLabel || p.label, sub);
+      b.dataset.preset = id;
+      b.setAttribute('aria-label', p.label + ', ' + sub);
+      b.addEventListener('click', function () { onPresetClick(id); });
+    });
+    enableArrowNav(els.presetChips);
+
+    Object.keys(MP.MATERIALS).forEach(function (id) {
+      var m = MP.MATERIALS[id];
+      var b = makeChip(els.materialChips, 'chip--material', m.label, MATERIAL_SUBS[id] || '');
+      b.dataset.material = id;
+      b.addEventListener('click', function () { onMaterialClick(id); });
+    });
+    enableArrowNav(els.materialChips);
+  }
+
+  function syncControlsToDom() {
+    var p = MP.PRESETS[cfg.presetId];
+    var stats = presetStats(cfg.presetId);
+    var mat = MP.MATERIALS[cfg.materialId];
+
+    // Пресеты.
+    Array.prototype.forEach.call(els.presetChips.children, function (chip) {
+      var active = chip.dataset.preset === cfg.presetId;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    // Материалы.
+    Array.prototype.forEach.call(els.materialChips.children, function (chip) {
+      var active = chip.dataset.material === cfg.materialId;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+
+    // Объём: максимум зависит от наполнения.
+    cfg.waterVolumeMl = clamp(cfg.waterVolumeMl, 50, stats.uiMaxMl);
+    els.waterVolume.min = '50';
+    els.waterVolume.max = String(stats.uiMaxMl);
+    els.waterVolume.step = '5';
+    els.waterVolume.value = String(cfg.waterVolumeMl);
+
+    els.waterTemp.min = '40';
+    els.waterTemp.max = '100';
+    els.waterTemp.step = '1';
+    els.waterTemp.value = String(cfg.waterTempC);
+
+    els.flow.min = '5';
+    els.flow.max = '40';
+    els.flow.step = '5';
+    els.flow.value = String(cfg.flowMlS);
+
+    els.wallThickness.min = '2';
+    els.wallThickness.max = '8';
+    els.wallThickness.step = '0.5';
+    els.wallThickness.value = String(cfg.wallThicknessMm);
+
+    els.roomTemp.min = '15';
+    els.roomTemp.max = '30';
+    els.roomTemp.step = '1';
+    els.roomTemp.value = String(cfg.roomTempC);
+
+    [els.waterTemp, els.waterVolume, els.flow, els.wallThickness, els.roomTemp].forEach(function (input) {
+      var mn = parseFloat(input.min), mx = parseFloat(input.max), val = parseFloat(input.value);
+      input.style.setProperty('--fill', ((val - mn) / (mx - mn) * 100).toFixed(1) + '%');
+    });
+
+    setText('waterTempOut', Math.round(cfg.waterTempC) + ' °C');
+    setText('waterVolumeOut', Math.round(cfg.waterVolumeMl) + ' мл');
+    setText('flowOut', Math.round(cfg.flowMlS) + ' мл/с');
+    setText('wallThicknessOut', String(cfg.wallThicknessMm).replace('.', ',') + ' мм');
+    setText('roomTempOut', Math.round(cfg.roomTempC) + ' °C');
+    setText('volumeMaxHint', 'макс. ' + stats.uiMaxMl + ' мл');
+    setText('pourTimeHint', 'заливка ≈ ' + Math.max(1, Math.round(cfg.waterVolumeMl / cfg.flowMlS)) + ' с');
+
+    // Пояснение к наполнению.
+    var note;
+    if (p.solid) {
+      note = p.solid.name + ' — ' + p.solid.massG + ' г · слой у дна ≈ ' + Math.round(stats.bedMl) + ' мл · можно влить до ' + stats.uiMaxMl + ' мл';
+    } else if (p.initialLiquid) {
+      note = 'В кружке уже ' + p.initialLiquid.volumeMl + ' мл напитка при ' + p.initialLiquid.tempC + ' °C · можно влить до ' + stats.uiMaxMl + ' мл горячей воды';
+    } else {
+      note = 'Кружка пустая · можно влить до ' + stats.uiMaxMl + ' мл';
+    }
+    setText('presetNote', note);
+
+    var props = 'ρ ' + mat.rho + ' кг/м³ · c ' + mat.cp + ' Дж/(кг·К) · λ ' + String(mat.k).replace('.', ',') + ' Вт/(м·К) · ε ' + String(mat.emissivity).replace('.', ',');
+    setText('materialNote', props);
+  }
+
+  // ---------- Обновление интерфейса ----------
+  function phaseInfo(s) {
+    if (!rt.started) return { text: 'Готово к заливке', phase: 'ready' };
+    if (rt.paused) return { text: 'Пауза', phase: 'paused' };
+    if (s.phase === 'pouring') {
+      var pct = clamp(Math.round((s.pourProgress01 || 0) * 100), 0, 100);
+      return { text: 'Заливка · ' + pct + '%', phase: 'pouring' };
+    }
+    if (s.phase === 'cooling') return { text: 'Остывание', phase: 'cooling' };
+    return { text: 'Готово', phase: 'ready' };
+  }
+
+  function updateReadouts(s) {
+    var hasLiquid = s.topLiquidTempC != null;
+    var hasSolid = s.solidTempC != null;
+
+    setText('topTemp', hasLiquid ? fmtIntTemp(s.topLiquidTempC) : '—');
+    setText('topSub', hasLiquid
+      ? 'слой ' + ((s.topLayerIndex != null ? s.topLayerIndex : 0) + 1) + ' из 8 · поверхность'
+      : 'жидкости пока нет');
+
+    setText('bottomTemp', hasLiquid ? fmtIntTemp(s.bottomLiquidTempC) : '—');
+    setText('bottomSub', hasLiquid
+      ? 'самый нижний слой, у дна'
+      : (hasSolid ? 'жидкости нет · наполнитель ' + fmtIntTemp(s.solidTempC) : 'жидкости пока нет'));
+
+    setText('wallTemp', fmtIntTemp(s.wallAvgC));
+    var spread = Math.round(s.wallMaxC) - Math.round(s.wallMinC);
+    setText('wallSub', spread >= 1
+      ? 'диапазон ' + Math.round(s.wallMinC) + '–' + Math.round(s.wallMaxC) + '° по 8 зонам'
+      : 'все 8 зон: ' + fmtIntTemp(s.wallAvgC));
+
+    setText('baseTemp', fmtIntTemp(s.bottomAvgC));
+    var baseParts = ['2 зоны дна'];
+    if (hasSolid) baseParts.push(shortSolidName(s) + ' ' + fmtIntTemp(s.solidTempC));
+    setText('baseSub', baseParts.join(' · '));
+  }
+
+  function lossEnergyJ(s) {
+    var e = s.energy || {};
+    var amb = typeof e.ambientLossJ === 'number' ? e.ambientLossJ : (s.ambientLossJ || 0);
+    var evp = typeof e.evapLossJ === 'number' ? e.evapLossJ : (s.evapLossJ || 0);
+    return amb + evp;
+  }
+
+  function updateSummary(s) {
+    var hasLiquid = s.topLiquidTempC != null;
+    var hasSolid = s.solidTempC != null;
+
+    setText('bulkTemp', fmtIntTemp(s.bulkTempC));
+    if (hasLiquid) setText('bulkSub', hasSolid ? 'жидкость и наполнитель' : 'жидкость в кружке');
+    else if (hasSolid) setText('bulkSub', 'сухой наполнитель');
+    else setText('bulkSub', 'кружка пустая · стенки и дно');
+
+    setText('rateTemp', rt.started && s.phase !== 'ready' ? fmtRate(s.bulkRateCPerMin) : '—');
+    setText('mugHeat', fmtSignedKj(s.mugHeatGainJ));
+    setText('mugHeatSub', hasSolid ? 'стенки, дно и наполнитель' : 'стенки и дно кружки');
+
+    var totalLoss = lossEnergyJ(s);
+    setText('heatLost', fmtKjAbs(totalLoss));
+    setText('heatLostSub', s.evaporatedG > 0.02
+      ? 'испарилось ' + fmtGrams(s.evaporatedG) + ' г воды'
+      : 'конвекция, излучение, испарение');
+
+    var stateName, title, text;
+    if (!rt.started) {
+      stateName = 'idle';
+      title = 'Итог заливки';
+      text = 'Появится, когда вся вода окажется в кружке.';
+    } else if (rt.pourDone && rt.pourSnap && s.phase === 'cooling') {
+      stateName = 'done';
+      title = 'Заливка завершена';
+      text = rt.pourText;
+    } else {
+      stateName = 'pouring';
+      title = 'Идёт заливка…';
+      text = 'В кружке ' + Math.round(s.pouredMl) + ' из ' + Math.round(s.plannedMl) + ' мл воды. Струя перемешивает слои и нагревает стенки.';
+    }
+    if (els.pourResult.dataset.state !== stateName) els.pourResult.dataset.state = stateName;
+    setText('pourResultTitle', title);
+    setText('pourResultText', text);
+
+    if (!rt.started) {
+      setText('balanceNote', 'Проверка закона сохранения энергии: баланс рассчитывается по ходу опыта.');
+    } else {
+      var e = s.energy || {};
+      var initial = e.initialJ || 0;
+      var input = e.inputJ || 0;
+      var stored = typeof e.storedJ === 'number' ? e.storedJ : (s.storedEnergyJ || 0);
+      var lossE = (e.ambientLossJ || 0) + (e.evapLossJ || 0);
+      var err = typeof e.balanceErrorJ === 'number' ? Math.abs(e.balanceErrorJ) : Math.abs(stored + lossE - initial - input);
+      var total = Math.max(1, Math.abs(initial) + Math.abs(input));
+      var pct = err / total * 100;
+      var pctText = pct < 0.05 ? '<0,05' : pct.toFixed(2).replace('.', ',');
+      var errText = err < 1 ? err.toFixed(1).replace('.', ',') : String(Math.round(err));
+      setText('balanceNote', 'Закон сохранения энергии: расхождение ' + pctText + '% (' + errText + ' Дж) · запасено ' + fmtKjAbs(stored) + ' · пришло ' + fmtKjAbs(Math.abs(initial) + Math.abs(input)));
+    }
+  }
+
+  function updateTransport(s) {
+    setText('timer', fmtTimer(s.t));
+    var info = phaseInfo(s);
+    setText('phaseBadge', info.text);
+    if (els.phaseBadge.dataset.phase !== info.phase) els.phaseBadge.dataset.phase = info.phase;
+    setText('pauseLabel', rt.paused ? 'Продолжить' : 'Пауза');
+  }
+
+  function updateLegend(s) {
+    var hasLiquid = s.topLiquidTempC != null;
+    var hasSolid = s.solidTempC != null;
+    setText('legendTopVal', hasLiquid ? fmtIntTemp(s.topLiquidTempC) : '—');
+    setText('legendBottomVal', hasLiquid ? fmtIntTemp(s.bottomLiquidTempC) : '—');
+    setText('legendWallVal', fmtIntTemp(s.wallAvgC));
+    setText('legendSolidVal', hasSolid ? fmtIntTemp(s.solidTempC) : '—');
+    if (els.legendSolid.hidden === hasSolid) els.legendSolid.hidden = !hasSolid;
+  }
+
+  function updateUI(s) {
+    updateReadouts(s);
+    updateSummary(s);
+    updateTransport(s);
+    updateLegend(s);
+  }
+
+  function updatePauseVisual() {
+    var path = els.pauseBtn.querySelector('path');
+    if (!path) return;
+    if (rt.paused) {
+      path.setAttribute('d', 'M7 4.6v10.8l8.4-5.4L7 4.6Z');
+      path.setAttribute('fill', 'currentColor');
+      path.setAttribute('stroke', 'none');
+    } else {
+      path.setAttribute('d', 'M6 4.5v11M14 4.5v11');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '2.2');
+      path.setAttribute('stroke-linecap', 'round');
+    }
+  }
+
+  function updateSpeedButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('.segmented__btn'), function (btn) {
+      var active = Number(btn.dataset.speed) === rt.speed;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function updateLockState(locked) {
+    els.setupFields.disabled = locked;
+    els.startBtn.disabled = locked;
+    els.pauseBtn.disabled = !locked;
+    els.resetBtn.disabled = !locked;
+    Array.prototype.forEach.call(document.querySelectorAll('.segmented__btn'), function (btn) { btn.disabled = !locked; });
+    els.setupHint.textContent = locked ? LOCKED_HINT : DEFAULT_HINT;
+    els.setupHint.classList.toggle('is-locked', locked);
+  }
+
+  // ---------- Подготовка и отрисовка ----------
+  function refreshPreview() {
+    if (rt.started) return;
+    rt.sim = MP.createSimulation(currentConfig());
+    rt.summary = rt.sim.getSummary();
+  }
+
+  function renderSceneNow(dtReal) {
+    sceneRenderer.render(rt.sim, rt.summary, { dtReal: dtReal || 0, visualTime: rt.visualTime });
+    updateTooltipLive();
+  }
+
+  // Открытая подсказка должна обновлять температуру вместе с ходом опыта (особенно на ×60).
+  function updateTooltipLive() {
+    if (els.tooltip.hidden) return;
+    var key = rt.stickyKey || rt.hoverKey;
+    if (!key) return;
+    var reg = sceneRenderer.getRegion(key);
+    if (!reg) return;
+    setText('tooltipTitle', reg.label);
+    setText('tooltipTemp', fmtIntTemp(reg.tempC));
+    setText('tooltipDetail', reg.detail || '');
+  }
+
+  function renderChartNow() {
+    chartRenderer.render({ samples: rt.history, ambientC: cfg.roomTempC });
+    rt.chartDirty = false;
+    rt.lastChart = performance.now();
+  }
+
+  function renderIdle() {
+    renderSceneNow(0);
+    renderChartNow();
+    updateUI(rt.summary);
+  }
+
+  function redrawIfStill() {
+    if (!rt.started || rt.paused) renderSceneNow(0);
+  }
+
+  function sampleInterval(t) {
+    return t < 120 ? 0.5 : 1;
+  }
+
+  function pushSample(s, force) {
+    if (rt.history.length && !force && s.t < rt.nextSampleT - 1e-9) return false;
+    rt.history.push({
+      t: s.t,
+      top: s.topLiquidTempC != null ? s.topLiquidTempC : null,
+      bottom: s.bottomLiquidTempC != null ? s.bottomLiquidTempC : null,
+      wall: s.wallAvgC,
+      solid: s.solidTempC != null ? s.solidTempC : null
+    });
+    rt.nextSampleT = s.t + sampleInterval(s.t);
+    if (rt.history.length > 7200) {
+      var dec = [];
+      for (var i = 0; i < rt.history.length; i += 2) dec.push(rt.history[i]);
+      var last = rt.history[rt.history.length - 1];
+      if (dec[dec.length - 1] !== last) dec.push(last);
+      rt.history = dec;
+    }
+    rt.chartDirty = true;
+    return true;
+  }
+
+  function capturePourSnapshot(s) {
+    var snap = {
+      bulk: s.bulkTempC,
+      mugGainJ: s.mugHeatGainJ,
+      lossJ: lossEnergyJ(s),
+      rate: s.bulkRateCPerMin,
+      hasLiquid: s.topLiquidTempC != null,
+      hasSolid: s.solidTempC != null
+    };
+    rt.pourSnap = snap;
+    var who = snap.hasSolid ? 'Кружка и наполнитель' : 'Кружка';
+    var mugPhrase;
+    if (snap.mugGainJ >= 0) {
+      mugPhrase = who + (snap.hasSolid ? ' получили ' : ' получила ') + '+' + fmtKjAbs(snap.mugGainJ);
+    } else {
+      mugPhrase = who + (snap.hasSolid ? ' отдали ' : ' отдала ') + fmtKjAbs(-snap.mugGainJ);
+    }
+    var verb = (typeof snap.rate === 'number' && snap.rate > 0) ? 'нагревается' : 'остывает';
+    rt.pourText = 'Средняя температура после заливки — ' + fmtIntTemp(snap.bulk) + '. ' +
+      mugPhrase + ', в комнату ушло ' + fmtKjAbs(snap.lossJ) + '. Дальше ' +
+      (snap.hasLiquid ? 'напиток' : 'кружка') + ' ' + verb + ' со скоростью ' + fmtRateAbs(snap.rate) + ' °C/мин.';
+  }
+
+  // ---------- Обработчики параметров ----------
+  function onPresetClick(id) {
+    if (rt.started) return;
+    var p = MP.PRESETS[id];
+    if (!p) return;
+    hideTooltip(true);
+    cfg.presetId = id;
+    var stats = presetStats(id);
+    cfg.waterTempC = clamp(p.defaultWaterTempC != null ? p.defaultWaterTempC : 93, 40, 100);
+    cfg.waterVolumeMl = clamp(p.defaultWaterVolumeMl != null ? p.defaultWaterVolumeMl : Math.min(350, stats.uiMaxMl), 50, stats.uiMaxMl);
+    cfg.flowMlS = clamp(p.defaultFlowMlS != null ? p.defaultFlowMlS : 15, 5, 40);
+    syncControlsToDom();
+    refreshPreview();
+    renderIdle();
+  }
+
+  function onMaterialClick(id) {
+    if (rt.started) return;
+    var m = MP.MATERIALS[id];
+    if (!m) return;
+    hideTooltip(true);
+    cfg.materialId = id;
+    cfg.wallThicknessMm = clamp(m.defaultThicknessMm != null ? m.defaultThicknessMm : 4, 2, 8);
+    syncControlsToDom();
+    refreshPreview();
+    renderIdle();
+  }
+
+  function handleRangeInput() {
+    if (rt.started) return;
+    hideTooltip(true);
+    var stats = presetStats(cfg.presetId);
+    cfg.waterTempC = clamp(parseFloat(els.waterTemp.value) || 93, 40, 100);
+    cfg.waterVolumeMl = clamp(parseFloat(els.waterVolume.value) || 350, 50, stats.uiMaxMl);
+    cfg.flowMlS = clamp(parseFloat(els.flow.value) || 15, 5, 40);
+    cfg.wallThicknessMm = clamp(parseFloat(els.wallThickness.value) || 4, 2, 8);
+    cfg.roomTempC = clamp(parseFloat(els.roomTemp.value) || 21, 15, 30);
+    syncControlsToDom();
+    refreshPreview();
+    renderIdle();
+  }
+
+  // ---------- Запуск, пауза, сброс, скорость ----------
+  function stopLoop() {
+    if (rt.rafId) cancelAnimationFrame(rt.rafId);
+    rt.rafId = 0;
+    rt.lastTs = 0;
+  }
+
+  function startLoop() {
+    if (rt.rafId) return;
+    rt.lastTs = 0;
+    rt.rafId = requestAnimationFrame(frame);
+  }
+
+  function startExperiment() {
+    if (rt.started) return;
+    hideTooltip(true);
+    rt.sim = MP.createSimulation(currentConfig());
+    rt.sim.startPour();
+    rt.summary = rt.sim.getSummary();
+    rt.started = true;
+    rt.paused = false;
+    rt.speed = 1;
+    rt.visualTime = 0;
+    rt.history = [];
+    rt.nextSampleT = 0;
+    rt.pourDone = false;
+    rt.pourSnap = null;
+    rt.pourText = '';
+    rt.chartDirty = true;
+    rt.lastTs = 0;
+    rt.lastScene = 0;
+    rt.lastChart = 0;
+    pushSample(rt.summary, true);
+    rt.nextSampleT = rt.summary.t + 0.4;
+    sceneRenderer.reset();
+    sceneRenderer.setHighlight(null);
+    updateLockState(true);
+    updateSpeedButtons();
+    updatePauseVisual();
+    renderSceneNow(0.016);
+    renderChartNow();
+    updateUI(rt.summary);
+    els.srStatus.textContent = 'Заливка началась. Наблюдайте за нагревом кружки и остыванием напитка.';
+    els.pauseBtn.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 1020px)').matches) {
+      els.sceneCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    startLoop();
+  }
+
+  function togglePause() {
+    if (!rt.started) return;
+    rt.paused = !rt.paused;
+    updatePauseVisual();
+    if (rt.paused) {
+      stopLoop();
+      rt.summary = rt.sim.getSummary();
+      renderSceneNow(0);
+      updateUI(rt.summary);
+      els.srStatus.textContent = 'Пауза.';
+    } else {
+      rt.lastTs = 0;
+      els.srStatus.textContent = 'Продолжаем.';
+      startLoop();
+    }
+  }
+
+  function resetExperiment() {
+    if (!rt.started) return;
+    stopLoop();
+    rt.started = false;
+    rt.paused = false;
+    rt.speed = 1;
+    rt.history = [];
+    rt.nextSampleT = 0;
+    rt.pourDone = false;
+    rt.pourSnap = null;
+    rt.pourText = '';
+    rt.visualTime = 0;
+    rt.chartDirty = true;
+    rt.lastTs = 0;
+    rt.lastScene = 0;
+    rt.lastChart = 0;
+    rt.hoverKey = null;
+    rt.stickyKey = null;
+    rt.lastTooltipKey = null;
+    els.tooltip.hidden = true;
+    sceneRenderer.reset();
+    updateLockState(false);
+    updatePauseVisual();
+    updateSpeedButtons();
+    refreshPreview();
+    renderIdle();
+    els.srStatus.textContent = 'Сброс. Можно изменить параметры и начать заново.';
+    els.startBtn.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 1020px)').matches) {
+      els.setupCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function setSpeed(value) {
+    if (!rt.started) return;
+    if ([1, 10, 60].indexOf(value) === -1) return;
+    rt.speed = value;
+    rt.lastTs = 0;
+    updateSpeedButtons();
+  }
+
+  // ---------- Главный цикл ----------
+  function frame(ts) {
+    rt.rafId = 0;
+    if (!rt.started || rt.paused || document.hidden) return;
+    if (!rt.lastTs) rt.lastTs = ts;
+    var elapsed = (ts - rt.lastTs) / 1000;
+    rt.lastTs = ts;
+    if (!(elapsed > 0)) elapsed = 0;
+    elapsed = Math.min(elapsed, 0.1);
+    if (elapsed <= 0) {
+      rt.rafId = requestAnimationFrame(frame);
+      return;
+    }
+
+    rt.sim.advance(elapsed * rt.speed);
+    rt.summary = rt.sim.getSummary();
+    rt.visualTime += elapsed;
+
+    if (!rt.pourDone && rt.summary.phase === 'cooling') {
+      rt.pourDone = true;
+      capturePourSnapshot(rt.summary);
+      els.srStatus.textContent = 'Заливка завершена. Напиток остывает.';
+    }
+
+    var newSample = pushSample(rt.summary, false);
+    var interval = rt.summary.phase === 'pouring' ? 33 : 46;
+    if (!rt.lastScene || ts - rt.lastScene >= interval) {
+      renderSceneNow(elapsed);
+      rt.lastScene = ts;
+      updateUI(rt.summary);
+      if ((newSample || rt.chartDirty) && ts - rt.lastChart >= 240) renderChartNow();
+    }
+    rt.rafId = requestAnimationFrame(frame);
+  }
+
+  // ---------- Подсказки по зонам ----------
+  function positionTooltip(clientX, clientY) {
+    var rect = els.canvasWrap.getBoundingClientRect();
+    var x = clientX - rect.left;
+    var y = clientY - rect.top;
+    var half = 108;
+    if (rect.width < half * 2 + 8) x = rect.width / 2;
+    else x = clamp(x, half, rect.width - half);
+    var below = y < 108;
+    els.tooltip.classList.toggle('is-below', below);
+    els.tooltip.style.left = x + 'px';
+    els.tooltip.style.top = (below ? y + 4 : y - 4) + 'px';
+  }
+
+  function showTooltipFor(reg, clientX, clientY) {
+    els.tooltip.hidden = false;
+    setText('tooltipTitle', reg.label);
+    setText('tooltipTemp', fmtIntTemp(reg.tempC));
+    setText('tooltipDetail', reg.detail || '');
+    positionTooltip(clientX, clientY);
+    rt.lastTooltipKey = reg.key;
+  }
+
+  function hideTooltip(silent) {
+    var had = !els.tooltip.hidden || !!rt.hoverKey || !!rt.stickyKey;
+    els.tooltip.hidden = true;
+    rt.stickyKey = null;
+    rt.hoverKey = null;
+    rt.lastTooltipKey = null;
+    sceneRenderer.setHighlight(null);
+    if (!silent && had) redrawIfStill();
+  }
+
+  function bindCanvasEvents() {
+    els.sceneCanvas.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch') return;
+      var reg = sceneRenderer.hitTest(e.clientX, e.clientY);
+      if (reg) {
+        var changed = rt.lastTooltipKey !== reg.key || els.tooltip.hidden;
+        showTooltipFor(reg, e.clientX, e.clientY);
+        if (changed) {
+          rt.hoverKey = reg.key;
+          sceneRenderer.setHighlight(reg.key);
+          redrawIfStill();
+        }
+      } else if (rt.hoverKey || !els.tooltip.hidden) {
+        hideTooltip();
+      }
+    });
+
+    els.sceneCanvas.addEventListener('pointerdown', function (e) {
+      var reg = sceneRenderer.hitTest(e.clientX, e.clientY);
+      if (reg) {
+        rt.stickyKey = reg.key;
+        rt.hoverKey = reg.key;
+        showTooltipFor(reg, e.clientX, e.clientY);
+        sceneRenderer.setHighlight(reg.key);
+        redrawIfStill();
+      } else {
+        hideTooltip();
+      }
+    });
+
+    els.sceneCanvas.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'touch') return;
+      hideTooltip();
+    });
+
+    els.sceneCanvas.addEventListener('pointercancel', function () {
+      hideTooltip();
+    });
+  }
+
+  function bindEvents() {
+    [els.waterTemp, els.waterVolume, els.flow, els.wallThickness, els.roomTemp].forEach(function (input) {
+      input.addEventListener('input', handleRangeInput);
+    });
+    els.startBtn.addEventListener('click', startExperiment);
+    els.pauseBtn.addEventListener('click', togglePause);
+    els.resetBtn.addEventListener('click', resetExperiment);
+    Array.prototype.forEach.call(document.querySelectorAll('.segmented__btn'), function (btn) {
+      btn.addEventListener('click', function () { setSpeed(Number(btn.dataset.speed)); });
+    });
+    bindCanvasEvents();
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        stopLoop();
+      } else if (rt.started && !rt.paused) {
+        rt.lastTs = 0;
+        startLoop();
+      }
+    });
+
+    var resizeTimer = 0;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (rt.started && !rt.paused) return;
+        renderSceneNow(0);
+        renderChartNow();
+      }, 140);
+    });
+  }
+
+  // Точка входа.
+  buildControls();
+  bindEvents();
+  syncControlsToDom();
+  updateLockState(false);
+  updatePauseVisual();
+  updateSpeedButtons();
+  refreshPreview();
+  renderIdle();
+})();
+
+  </script>
+</body>
+</html>
