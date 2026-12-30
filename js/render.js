@@ -14,6 +14,10 @@
   var SIN_A = Math.sin(ALPHA);
   var COS_A = Math.cos(ALPHA);
   var FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+  // На узком канвасе (< CROP_WIDTH CSS px) показываем увеличенный кадр вокруг кружки.
+  var CROP_WIDTH = 420;
+  var MINI_FRAME = { x: 205, y: 138, w: 490, h: 430 };
+  var FULL_FRAME = { x: 0, y: 0, w: SCENE_W, h: SCENE_H };
 
   // Тепловая палитра: 0 °C — глубокий синий, 21 °C — фиолетовый, 55–75 °C — оранжевый, 85–100 °C — жёлтый/кремовый.
   var T_STOPS = [
@@ -146,6 +150,54 @@
     return Math.round(temp) + '°';
   }
 
+  // Ломаная по кубической кривой Безье (для ручки и струи переменной толщины).
+  function appendCubic(out, p0, c1, c2, p3, n, skipFirst) {
+    for (var i = skipFirst ? 1 : 0; i <= n; i++) {
+      var t = i / n, u = 1 - t;
+      out.push([
+        u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p3[0],
+        u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p3[1]
+      ]);
+    }
+    return out;
+  }
+
+  function sampleQuad(p0, c, p1, n) {
+    var out = [];
+    for (var i = 0; i <= n; i++) {
+      var t = i / n, u = 1 - t;
+      out.push([
+        u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0],
+        u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1]
+      ]);
+    }
+    return out;
+  }
+
+  // Полигон «ленты» вокруг ломаной: widthAt(t) — полная толщина в долях 0…1.
+  function ribbonPoly(pts, widthAt) {
+    var left = [], right = [];
+    var n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      var dx = b[0] - a[0], dy = b[1] - a[1];
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / len, ny = dx / len;
+      var hw = (typeof widthAt === 'function' ? widthAt(n > 1 ? i / (n - 1) : 0) : widthAt) / 2;
+      left.push([pts[i][0] + nx * hw, pts[i][1] + ny * hw]);
+      right.push([pts[i][0] - nx * hw, pts[i][1] - ny * hw]);
+    }
+    return left.concat(right.reverse());
+  }
+
+  function traceOpen(ctx, pts) {
+    ctx.beginPath();
+    for (var i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+  }
+
   function createSceneRenderer(canvas) {
     var ctx = canvas.getContext('2d', { alpha: false });
     var state = {
@@ -154,29 +206,47 @@
       streamAlpha: 0,
       regions: [],
       regionPolys: {},
-      scale: 0
+      frame: FULL_FRAME,
+      narrow: false,
+      scaleX: 1,
+      scaleY: 1
     };
 
     function ensureSize() {
       var cssW = canvas.clientWidth || SCENE_W;
+      var cssH = canvas.clientHeight || (cssW * SCENE_H / SCENE_W);
+      var narrow = cssW > 0 && cssW < CROP_WIDTH;
+      var frame = narrow ? MINI_FRAME : FULL_FRAME;
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var scale = Math.min(dpr, Math.sqrt(1400000 / (SCENE_W * SCENE_H)));
-      if (cssW > 0) {
-        var pxW = Math.round(cssW * dpr);
-        scale = Math.min(dpr, pxW / SCENE_W, Math.sqrt(1400000 / (SCENE_W * SCENE_H)));
-        scale = Math.max(scale, 0.6);
-      }
-      var w = Math.round(SCENE_W * scale);
-      var h = Math.round(SCENE_H * scale);
+      var scale = Math.min(dpr, Math.sqrt(1400000 / Math.max(1, cssW * cssH)));
+      scale = Math.max(scale, 0.65);
+      var w = Math.max(1, Math.round(cssW * scale));
+      var h = Math.max(1, Math.round(cssH * scale));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
-      state.scale = canvas.width / SCENE_W;
+      state.frame = frame;
+      state.narrow = narrow;
+      state.scaleX = canvas.width / frame.w;
+      state.scaleY = canvas.height / frame.h;
+      // Класс кропа — единый источник истины для CSS-соотношения сторон и выбора типа подсказки.
+      var wrap = canvas.parentElement;
+      if (wrap && wrap.classList && wrap.classList.contains('is-crop') !== narrow) {
+        wrap.classList.toggle('is-crop', narrow);
+      }
     }
 
     function addRegion(key, label, tempC, detail, poly) {
-      var reg = { key: key, label: label, tempC: tempC, detail: detail, poly: poly };
+      var b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+      for (var i = 0; i < poly.length; i++) {
+        var px = poly[i][0], py = poly[i][1];
+        if (px < b.minX) b.minX = px;
+        if (px > b.maxX) b.maxX = px;
+        if (py < b.minY) b.minY = py;
+        if (py > b.maxY) b.maxY = py;
+      }
+      var reg = { id: state.regions.length, key: key, label: label, tempC: tempC, detail: detail, poly: poly, bounds: b };
       state.regions.push(reg);
       if (!state.regionPolys[key]) state.regionPolys[key] = [];
       state.regionPolys[key].push(poly);
@@ -239,36 +309,57 @@
       var yB = yAt(t + geo.innerHeightM * 0.16);
       var ext = geo.outerRadiusM * PX * 0.72;
       var wall = summary.wallTemps;
+      var hgt = yB - yT;
 
-      function path(ox, oy) {
-        ctx.beginPath();
-        ctx.moveTo(x0 + ox, yT + oy);
-        ctx.bezierCurveTo(x0 + ext * 1.05 + ox, yT - 6 + oy, x0 + ext * 1.22 + ox, yT + (yB - yT) * 0.24 + oy, x0 + ext + ox, yT + (yB - yT) * 0.5 + oy);
-        ctx.bezierCurveTo(x0 + ext * 0.84 + ox, yT + (yB - yT) * 0.78 + oy, x0 + ext * 0.6 + ox, yB + 3 + oy, x0 + ox, yB + oy);
+      // Ручка переменной толщины: 24 px у корпуса, 18 px на внешней дуге.
+      var pts = [];
+      appendCubic(pts, [x0, yT], [x0 + ext * 1.05, yT - 6], [x0 + ext * 1.22, yT + hgt * 0.24], [x0 + ext, yT + hgt * 0.5], 18, false);
+      appendCubic(pts, [x0 + ext, yT + hgt * 0.5], [x0 + ext * 0.84, yT + hgt * 0.78], [x0 + ext * 0.6, yB + 3], [x0, yB], 18, true);
+
+      function widthAt(s) {
+        return 24 - 6 * Math.sin(Math.PI * s);
       }
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(3,7,11,0.6)';
-      ctx.lineWidth = 31;
-      path(0, 0);
-      ctx.stroke();
+      tracePoly(ctx, ribbonPoly(pts, function (s) { return widthAt(s) + 7; }));
+      ctx.fillStyle = 'rgba(3,7,11,0.58)';
+      ctx.fill();
 
       var g = ctx.createLinearGradient(0, yT, 0, yB);
       g.addColorStop(0, thermalCss(wall[6], isGlass ? 0.95 : 1.02, isGlass ? 0.08 : 0));
       g.addColorStop(0.32, thermalCss(wall[5], 0.92, isGlass ? 0.06 : 0));
       g.addColorStop(0.68, thermalCss(wall[3], 0.86, 0));
       g.addColorStop(1, thermalCss(wall[1], 0.8, 0));
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 24;
-      path(0, 0);
+      tracePoly(ctx, ribbonPoly(pts, widthAt));
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(3,7,11,0.28)';
+      ctx.lineWidth = 1.2;
+      tracePoly(ctx, ribbonPoly(pts, widthAt));
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(255,255,255,' + (isGlass ? 0.3 : 0.2) + ')';
-      ctx.lineWidth = 4.5;
-      path(-5, -5);
+      // Мягкий блик вдоль верхней кромки ручки.
+      ctx.strokeStyle = 'rgba(255,255,255,' + (isGlass ? 0.32 : 0.2) + ')';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      for (var i = 0; i < pts.length; i++) {
+        var hx = pts[i][0] - 4, hy = pts[i][1] - 5;
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
       ctx.stroke();
+
+      // Небольшие «наплывы» в местах крепления к корпусу.
+      ctx.fillStyle = thermalCss(wall[6], isGlass ? 0.98 : 1.04, isGlass ? 0.08 : 0.02);
+      ctx.beginPath();
+      ctx.ellipse(x0 - 3, yT + 3, 12, 14, -0.12, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = thermalCss(wall[1], 0.86, 0);
+      ctx.beginPath();
+      ctx.ellipse(x0 - 3, yB - 2, 11.5, 12.5, 0.1, 0, TAU);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -363,16 +454,80 @@
       hg.addColorStop(0.9, 'rgba(255,255,255,0)');
       ctx.fillStyle = hg;
       ctx.fillRect(CX - rOutPx, yAt(T + H) - rOutPx * DEPTH - 4, rOutPx * 2, T * ZPX + H * ZPX + rOutPx * DEPTH * 2 + 12);
-      if (mat.id === 'paper') {
-        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+
+      // Материальные акценты, чтобы керамика, стекло, сталь и бумага различались не только бликом.
+      var boxTop = yAt(zTop) - rOutPx * DEPTH - 4;
+      var boxH = zTop * ZPX + rOutPx * DEPTH * 2 + 16;
+      function stripe(xc, sw, alpha) {
+        var sg = ctx.createLinearGradient(xc - sw / 2, 0, xc + sw / 2, 0);
+        sg.addColorStop(0, 'rgba(255,255,255,0)');
+        sg.addColorStop(0.5, 'rgba(255,255,255,' + alpha + ')');
+        sg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(xc - sw / 2, boxTop, sw, boxH);
+      }
+      if (mat.id === 'steel') {
+        // Холодный металлический отлив и узкие вертикальные блики.
+        ctx.fillStyle = 'rgba(160,210,255,0.07)';
+        ctx.fillRect(CX - rOutPx, boxTop, rOutPx * 2, boxH);
+        stripe(CX - rOutPx * 0.46, rOutPx * 0.1, 0.2);
+        stripe(CX - rOutPx * 0.24, rOutPx * 0.045, 0.16);
+        stripe(CX + rOutPx * 0.28, rOutPx * 0.07, 0.16);
+        stripe(CX + rOutPx * 0.47, rOutPx * 0.035, 0.11);
+        ctx.strokeStyle = 'rgba(225,242,255,0.2)';
         ctx.lineWidth = 1;
-        for (var f = 0; f < 6; f++) {
-          var yy = yAt(T + H * (0.14 + f * 0.145)) + f * 3;
+        for (var st = 0; st < 9; st++) {
+          var sxp = CX - rOutPx * 0.7 + st * rOutPx * 0.175;
+          ctx.beginPath();
+          ctx.moveTo(sxp, boxTop + 18);
+          ctx.lineTo(sxp + 1, boxTop + boxH * 0.82);
+          ctx.stroke();
+        }
+      } else if (mat.id === 'glass') {
+        // Голубоватая кромка и мягкий световой столб — стекло читается как прозрачное.
+        ctx.fillStyle = 'rgba(140,205,255,0.075)';
+        ctx.fillRect(CX - rOutPx, boxTop, rOutPx * 2, boxH);
+        stripe(CX - rOutPx * 0.18, rOutPx * 0.2, 0.12);
+        stripe(CX + rOutPx * 0.62, rOutPx * 0.08, 0.18);
+        tracePoly(ctx, outerPoly);
+        ctx.strokeStyle = 'rgba(170,225,255,0.36)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(CX - rOutPx + 7, yAt(T + H * 0.2));
+        ctx.lineTo(CX - rOutPx + 9, yAt(T + H * 0.86));
+        ctx.stroke();
+      } else if (mat.id === 'paper') {
+        // Матовая бумага: частые горизонтальные рёбра и короткие волокна.
+        ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+        ctx.lineWidth = 1.2;
+        for (var f = 0; f < 10; f++) {
+          var yy = yAt(T + H * (0.09 + f * 0.088)) + f * 1.6;
           ctx.beginPath();
           ctx.moveTo(CX - rOutPx - 6, yy);
           ctx.lineTo(CX + rOutPx + 6, yy + 2);
           ctx.stroke();
         }
+        ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+        ctx.lineWidth = 1;
+        for (var fb = 0; fb < 16; fb++) {
+          var fx = CX - rOutPx * 0.75 + fb * rOutPx * 0.1;
+          var fy = yAt(T + H * (0.18 + ((fb * 0.37) % 0.62)));
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx + 3, fy + 5);
+          ctx.stroke();
+        }
+      } else {
+        // Керамика: широкий мягкий глянцевый отблеск.
+        var cg = ctx.createLinearGradient(CX - rOutPx * 0.7, 0, CX - rOutPx * 0.05, 0);
+        cg.addColorStop(0, 'rgba(255,255,255,0)');
+        cg.addColorStop(0.45, 'rgba(255,255,255,0.1)');
+        cg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = cg;
+        ctx.fillRect(CX - rOutPx * 0.7, boxTop, rOutPx * 0.65, boxH);
       }
       ctx.restore();
     }
@@ -433,10 +588,19 @@
       ctx.lineWidth = 1;
       tracePoly(ctx, rimPoly);
       ctx.stroke();
+      // Внутренняя фаска ободка: тёмная линия у внутренней кромки отделяет стенку от жидкости.
+      traceOpen(ctx, arcPts(rIn, rimZ, 44));
+      ctx.strokeStyle = 'rgba(0,0,0,0.36)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      traceOpen(ctx, arcPts(rIn * 0.985, rimZ - 0.0002, 44));
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       addRegion('wall-' + (wall.length - 1), 'Стенка · зона ' + wall.length + ' из 8 (снизу)', wall[wall.length - 1], 'верхний ободок кружки', rimPoly);
     }
 
-    function drawSpeckles(ctx, poly, baseTemp, wet) {
+    function drawSpeckles(ctx, poly, baseTemp, wet, kind) {
       var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (var i = 0; i < poly.length; i++) {
         if (poly[i][0] < minX) minX = poly[i][0];
@@ -450,21 +614,46 @@
       ctx.save();
       tracePoly(ctx, poly);
       ctx.clip();
-      for (var k = 0; k < 46; k++) {
-        var bx = minX + ((k * 0.754877 + 0.137) % 1) * w;
-        var by = minY + ((k * 0.569840 + 0.271) % 1) * h;
-        var rr = 1.1 + ((k * 0.371 + 0.13) % 1) * 2.2;
-        ctx.fillStyle = k % 3 === 0
-          ? css(shade(rgb, 1.34, 0.08), wet ? 0.45 : 0.62)
-          : css(shade(rgb, 0.5, 0), wet ? 0.5 : 0.68);
+      function dot(x, y, r, light) {
+        ctx.fillStyle = light ? css(shade(rgb, 1.34, 0.08), wet ? 0.45 : 0.62) : css(shade(rgb, 0.5, 0), wet ? 0.5 : 0.68);
         ctx.beginPath();
-        ctx.arc(bx, by, rr, 0, TAU);
+        ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
+      }
+      if (kind === 'tea') {
+        // Чай: редкие продолговатые чаинки-штрихи.
+        ctx.lineCap = 'round';
+        for (var t = 0; t < 26; t++) {
+          var tx = minX + ((t * 0.618034 + 0.11) % 1) * w;
+          var ty = minY + ((t * 0.414214 + 0.29) % 1) * h;
+          var ang = (t * 1.37) % Math.PI;
+          var len = 3 + ((t * 0.53) % 1) * 4.5;
+          ctx.strokeStyle = t % 3 === 0 ? css(shade(rgb, 1.3, 0.08), wet ? 0.4 : 0.55) : css(shade(rgb, 0.48, 0), wet ? 0.48 : 0.64);
+          ctx.lineWidth = 1.2 + ((t * 0.27) % 1) * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(tx - Math.cos(ang) * len / 2, ty - Math.sin(ang) * len / 2);
+          ctx.lineTo(tx + Math.cos(ang) * len / 2, ty + Math.sin(ang) * len / 2);
+          ctx.stroke();
+        }
+      } else if (kind === 'cocoa') {
+        // Какао: мелкая пудра.
+        for (var c = 0; c < 86; c++) {
+          var cx = minX + ((c * 0.754877 + 0.137) % 1) * w;
+          var cy = minY + ((c * 0.569840 + 0.271) % 1) * h;
+          dot(cx, cy, 0.55 + ((c * 0.371 + 0.13) % 1) * 0.9, c % 3 === 0);
+        }
+      } else {
+        // Кофе (и запасной вариант): мелкая плотная крупа.
+        for (var k = 0; k < 52; k++) {
+          var bx = minX + ((k * 0.754877 + 0.137) % 1) * w;
+          var by = minY + ((k * 0.569840 + 0.271) % 1) * h;
+          dot(bx, by, 0.9 + ((k * 0.371 + 0.13) % 1) * 1.9, k % 3 === 0);
+        }
       }
       ctx.restore();
     }
 
-    function drawInnerBottom(summary, geo, mat) {
+    function drawInnerBottom(summary, geo, mat, fillKind) {
       var hasLiquid = summary.totalLiquidMl > 0.02;
       if (hasLiquid) return;
       var T = geo.bottomThicknessM;
@@ -498,12 +687,12 @@
         ctx.fillStyle = sg;
         tracePoly(ctx, topPoly);
         ctx.fill();
-        drawSpeckles(ctx, topPoly, summary.solidTempC, false);
+        drawSpeckles(ctx, topPoly, summary.solidTempC, false, fillKind);
         addRegion('solid', summary.solidName || 'Наполнитель', summary.solidTempC, 'сухой наполнитель на дне', topPoly);
       }
     }
 
-    function drawCutFaces(summary, geo, mat) {
+    function drawCutFaces(summary, geo, mat, fillKind) {
       var T = geo.bottomThicknessM;
       var H = geo.innerHeightM;
       var rIn = geo.innerRadiusM;
@@ -551,16 +740,32 @@
         addRegion('bottom-center', 'Дно · центральная зона', bottom[0], 'нижняя поверхность под содержимым', pCenter);
         var pOuter = fillFace(s, rBoundary, rIn, 0, T, thermalRgb(bottom[1]), s > 0 ? 1.0 : 0.8, 1);
         addRegion('bottom-outer', 'Дно · периферийная зона', bottom[1], 'нижняя поверхность у стенок', pOuter);
-        var pFoot = fillFace(s, rIn, rOut, 0, T, thermalRgb(wall[0]), s > 0 ? 0.86 : 0.68, wallAlpha);
+        var pFoot = fillFace(s, rIn, rOut, 0, T, thermalRgb(wall[0]), s > 0 ? 0.78 : 0.6, wallAlpha);
         addRegion('wall-0', 'Стенка · зона 1 из 8 (снизу)', wall[0], 'нижний поясок у дна', pFoot);
       }
+      // Светлая кромка нижнего среза: убирает ощущение «бумажного самолётика» на стыке дна.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 1.3;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (var se = 0; se < sides.length; se++) {
+        var phiB = sides[se] * ALPHA;
+        var b0 = polar(0, phiB, 0);
+        var b1 = polar(rOut, phiB, 0);
+        ctx.beginPath();
+        ctx.moveTo(b0[0], b0[1]);
+        ctx.lineTo(b1[0], b1[1]);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       // 2. Слой наполнителя у дна (сухой или намокший).
       if (bedH > 0 && summary.solidTempC != null) {
         for (var sb = 0; sb < sides.length; sb++) {
           var sbSide = sides[sb];
           var solidPoly = fillFace(sbSide, 0, rIn, T, T + bedH, thermalRgb(summary.solidTempC), sbSide > 0 ? 1.05 : 0.82, 1);
-          drawSpeckles(ctx, solidPoly, summary.solidTempC, !!summary.solidWet);
+          drawSpeckles(ctx, solidPoly, summary.solidTempC, !!summary.solidWet, fillKind);
           addRegion('solid', summary.solidName || 'Наполнитель', summary.solidTempC,
             summary.solidWet ? 'наполнитель у дна · намок и отдаёт тепло' : 'наполнитель у дна · пока сухой', solidPoly);
         }
@@ -588,7 +793,8 @@
         for (var j = 0; j < wall.length; j++) {
           var wz0 = T + j * dz;
           var wz1 = wz0 + dz;
-          var wp = fillFace(ws, rIn, rOut, wz0, wz1, thermalRgb(wall[j]), ws > 0 ? 1.05 : 0.78, wallAlpha);
+          // Срез стенки темнее соседних слоёв жидкости — толщина стенки читается даже на жёлтом.
+          var wp = fillFace(ws, rIn, rOut, wz0, wz1, thermalRgb(wall[j]), ws > 0 ? 0.82 : 0.62, wallAlpha);
           var wet = summary.wetWallFraction[j] || 0;
           var wetText = wet > 0.97 ? 'смочена жидкостью' : wet > 0.03 ? 'смочена частично' : 'сухая';
           addRegion('wall-' + j, 'Стенка · зона ' + (j + 1) + ' из 8 (снизу)', wall[j], wetText, wp);
@@ -606,6 +812,15 @@
           ctx.lineTo(b[0], b[1]);
           ctx.stroke();
         }
+        // Светлый кант по внутренней кромке среза — граница «жидкость–стенка».
+        var e0 = polar(rIn, ws * ALPHA, T);
+        var e1 = polar(rIn, ws * ALPHA, T + H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(e0[0], e0[1]);
+        ctx.lineTo(e1[0], e1[1]);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -660,20 +875,21 @@
 
     function drawSteam(summary, geo, visualTime) {
       if (summary.topLiquidTempC == null) return;
-      var sK = clamp((summary.evapRateGPerHour - 2.5) / 24, 0, 1);
+      // Пар привязан к температуре поверхности: плавно появляется после ~45 °C и усиливается к 90 °C.
+      var sK = clamp((summary.topLiquidTempC - 42) / 48, 0, 1);
       if (sK < 0.025) return;
       var rInPx = geo.innerRadiusM * PX;
       var zTop = contentTopZ(summary, geo);
       var baseY = yAt(zTop) - rInPx * DEPTH * 0.58;
       ctx.save();
       ctx.lineCap = 'round';
-      for (var k = 0; k < 4; k++) {
-        var ph = ((visualTime * 0.13 + k * 0.27) % 1 + 1) % 1;
-        var bx = CX + (k - 1.5) * rInPx * 0.34 + Math.sin(ph * TAU + k * 1.9) * 10;
-        var topY = baseY - 30 - ph * 122;
-        var a = Math.sin(Math.PI * ph) * (0.07 + sK * 0.24);
-        ctx.strokeStyle = 'rgba(236,245,255,' + a.toFixed(3) + ')';
-        ctx.lineWidth = 6 + ph * 7;
+      for (var k = 0; k < 5; k++) {
+        var ph = ((visualTime * 0.12 + k * 0.21) % 1 + 1) % 1;
+        var bx = CX + (k - 2) * rInPx * 0.29 + Math.sin(ph * TAU + k * 1.9) * 10;
+        var topY = baseY - 24 - ph * (112 + sK * 30);
+        var a = Math.sin(Math.PI * ph) * (0.03 + sK * 0.3);
+        ctx.strokeStyle = 'rgba(238,246,255,' + a.toFixed(3) + ')';
+        ctx.lineWidth = 5 + ph * 8 + sK * 3;
         ctx.beginPath();
         ctx.moveTo(bx, baseY + 4);
         ctx.bezierCurveTo(bx - 10, baseY - 26 - ph * 18, bx + 18 + Math.sin(ph * TAU + k) * 14, topY + 38, bx - 4 + Math.sin(ph * TAU + k * 2) * 13, topY);
@@ -688,49 +904,67 @@
       var topZ = contentTopZ(summary, geo);
       var impactX = CX + 4;
       var impactY = yAt(topZ) + 2;
-      var startX = CX + 44;
-      var startY = -6;
+      var startX = CX + 46;
+      // Струя начинается у верхней кромки текущего кадра: на мобильном кадр обрезан сверху.
+      var frameTop = state.frame.y;
+      var startY = frameTop + 16;
+      var w = 4.5 + clamp((sim.config.flowMlS || 15) / 6, 1, 7);
+      var wob = Math.sin(visualTime * 19) * 1.5 * a;
+      var wob2 = Math.sin(visualTime * 13 + 1.1) * 0.9 * a;
       var midY = (startY + impactY) / 2;
-      var w = 5 + clamp((sim.config.flowMlS || 15) / 5, 1, 8);
-      var wob = Math.sin(visualTime * 21) * 1.2 * a;
+      var pts = sampleQuad([startX, startY], [startX - 10 + wob, midY], [impactX, impactY], 20);
 
-      function streamPath(ox) {
-        ctx.beginPath();
-        ctx.moveTo(startX + ox, startY);
-        ctx.quadraticCurveTo(startX - 6 + ox + wob, midY, impactX + ox, impactY);
+      function taper(t) {
+        return w * (1.08 - 0.36 * t) * (1 + 0.06 * Math.sin(visualTime * 11 + t * 8) * a);
       }
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      var sg = ctx.createLinearGradient(0, 0, 0, impactY);
-      sg.addColorStop(0, 'rgba(215,240,255,0)');
-      sg.addColorStop(0.08, css([215, 240, 255], 0.88 * a));
-      sg.addColorStop(0.6, css([187, 226, 255], 0.72 * a));
-      sg.addColorStop(1, css([232, 247, 255], 0.86 * a));
 
-      streamPath(0);
-      ctx.strokeStyle = 'rgba(140,205,255,' + (0.18 * a).toFixed(3) + ')';
-      ctx.lineWidth = w + 7;
+      // Небольшой носик-источник у верхней кромки кадра.
+      var spTop = frameTop - 12;
+      var spoutPts = sampleQuad([startX + 76, spTop], [startX + 58, startY - 18 + wob2], [startX + 4, startY + 4], 14);
+      tracePoly(ctx, ribbonPoly(spoutPts, function (t) { return 28 - 15 * t; }));
+      var spoutGrad = ctx.createLinearGradient(startX + 10, spTop, startX + 50, startY + 10);
+      spoutGrad.addColorStop(0, 'rgba(66,82,100,0.97)');
+      spoutGrad.addColorStop(0.55, 'rgba(120,138,158,0.96)');
+      spoutGrad.addColorStop(1, 'rgba(190,206,222,0.94)');
+      ctx.fillStyle = spoutGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(3,7,12,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      traceOpen(ctx, spoutPts.map(function (p) { return [p[0] - 2, p[1] - 5]; }));
+      ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+      ctx.lineWidth = 3;
       ctx.stroke();
 
-      streamPath(0);
-      ctx.strokeStyle = sg;
-      ctx.lineWidth = w;
-      ctx.stroke();
+      // Голубоватая тень и тёплая кремовая струя с сужением к точке удара.
+      tracePoly(ctx, ribbonPoly(pts, function (t) { return taper(t) + 7; }));
+      ctx.fillStyle = 'rgba(120,185,245,' + (0.2 * a).toFixed(3) + ')';
+      ctx.fill();
 
-      streamPath(-1.4);
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.62 * a).toFixed(3) + ')';
-      ctx.lineWidth = Math.max(1.4, w * 0.3);
-      ctx.stroke();
+      var sg = ctx.createLinearGradient(0, startY, 0, impactY);
+      sg.addColorStop(0, css([255, 244, 224], 0.92 * a));
+      sg.addColorStop(0.55, css([255, 230, 190], 0.82 * a));
+      sg.addColorStop(1, css([255, 245, 225], 0.92 * a));
+      tracePoly(ctx, ribbonPoly(pts, taper));
+      ctx.fillStyle = sg;
+      ctx.fill();
 
-      for (var k = 0; k < 5; k++) {
-        var p = ((visualTime * 2.6 + k * 0.21) % 1 + 1) % 1;
-        var dx = impactX + (k - 2) * 10 * (0.35 + p * 0.8);
-        var dy = impactY - 10 - 28 * p + 46 * p * p;
-        ctx.fillStyle = 'rgba(214,242,255,' + (0.5 * (1 - p) * a).toFixed(3) + ')';
+      tracePoly(ctx, ribbonPoly(pts, function (t) { return Math.max(1.4, taper(t) * 0.3); }));
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.42 * a).toFixed(3) + ')';
+      ctx.fill();
+
+      // Тёплые брызги в точке удара.
+      for (var k = 0; k < 8; k++) {
+        var p = ((visualTime * 2.6 + k * 0.17) % 1 + 1) % 1;
+        var dx = impactX + (k - 3.5) * 8.5 * (0.35 + p * 0.85);
+        var dy = impactY - 10 - 26 * p + 48 * p * p;
+        ctx.fillStyle = 'rgba(255,238,212,' + (0.56 * (1 - p) * a).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.arc(dx, dy, 2.3 - 1.3 * p, 0, TAU);
+        ctx.arc(dx, dy, 2.5 - 1.5 * p, 0, TAU);
         ctx.fill();
       }
       ctx.restore();
@@ -807,6 +1041,8 @@
     }
 
     function drawLabels(summary, geo, sim) {
+      // На узком экране пилюли дублируют полосу показаний и занимают треть кадра — не рисуем их.
+      if (state.narrow) return;
       var T = geo.bottomThicknessM;
       var H = geo.innerHeightM;
       var rIn = geo.innerRadiusM;
@@ -820,7 +1056,7 @@
       var topText, topTemp, topAnchor, topY;
 
       if (hasLiquid) {
-        topText = 'Верх жидкости · ' + fmtT(summary.topLiquidTempC);
+        topText = 'Верх · ' + fmtT(summary.topLiquidTempC);
         topTemp = summary.topLiquidTempC;
         topAnchor = [CX - rInPx * 0.5, yAt(topZ) - ry * 0.42];
         topY = clamp(yAt(topZ) - ry - 52, 10, 336);
@@ -842,12 +1078,12 @@
       var zW = T + H * 0.5;
       var targetW = polar((rIn + rOut) / 2, -ALPHA, zW);
       var wallY = clamp(yAt(zW) - 22, topPill.y + topPill.h + 14, 438);
-      var wallPill = drawPill(16, wallY, 'Стенка · среднее ' + fmtT(summary.wallAvgC), summary.wallAvgC);
+      var wallPill = drawPill(16, wallY, 'Стенка · ' + fmtT(summary.wallAvgC), summary.wallAvgC);
 
       var zB = T * 0.52;
       var targetB = polar(rIn * 0.62, -ALPHA, zB);
       var botY = clamp(targetB[1] - 28, wallPill.y + wallPill.h + 12, 488);
-      var botPill = drawPill(16, botY, 'Дно · среднее ' + fmtT(summary.bottomAvgC), summary.bottomAvgC);
+      var botPill = drawPill(16, botY, 'Дно · ' + fmtT(summary.bottomAvgC), summary.bottomAvgC);
 
       // Линии-выноски от подписей к зонам.
       drawLeader(wallPill.x + wallPill.w, wallPill.y + wallPill.h / 2, targetW[0], targetW[1]);
@@ -857,9 +1093,9 @@
       ctx.save();
       ctx.font = '600 21px ' + FONT;
       ctx.fillStyle = 'rgba(255,255,255,0.56)';
-      ctx.textAlign = 'right';
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('нажмите на зону → °C', SCENE_W - 16, 13);
+      ctx.fillText('наведите или коснитесь зоны → °C', 16, 13);
       ctx.restore();
     }
 
@@ -890,15 +1126,16 @@
       var mat = sim.material || { id: 'ceramic' };
       var visualTime = opts.visualTime || 0;
 
-      ctx.setTransform(state.scale, 0, 0, state.scale, 0, 0);
+      // Кадр: полный (760×600) или мобильный кроп 490×430 вокруг кружки.
+      ctx.setTransform(state.scaleX, 0, 0, state.scaleY, -state.frame.x * state.scaleX, -state.frame.y * state.scaleY);
       ctx.globalAlpha = 1;
       drawBackground();
       drawShadow(geo);
       drawHandle(summary, geo, mat.id === 'glass');
       drawOuterBody(summary, geo, mat);
       drawInnerSurfaces(summary, geo, mat);
-      drawInnerBottom(summary, geo, mat);
-      drawCutFaces(summary, geo, mat);
+      drawInnerBottom(summary, geo, mat, sim.config.presetId);
+      drawCutFaces(summary, geo, mat, sim.config.presetId);
       drawLiquidTop(summary, geo, visualTime);
       drawSteam(summary, geo, visualTime);
       drawStream(summary, geo, sim, visualTime);
@@ -907,36 +1144,80 @@
       state.lastRegions = state.regions;
     }
 
+    function toLogical(clientX, clientY) {
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      var f = state.frame;
+      return {
+        x: f.x + (clientX - rect.left) / rect.width * f.w,
+        y: f.y + (clientY - rect.top) / rect.height * f.h,
+        rect: rect,
+        frame: f
+      };
+    }
+
     function hitTest(clientX, clientY) {
       var regions = state.lastRegions || [];
       if (!regions.length) return null;
-      var rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      var x = (clientX - rect.left) / rect.width * SCENE_W;
-      var y = (clientY - rect.top) / rect.height * SCENE_H;
+      var pt = toLogical(clientX, clientY);
+      if (!pt) return null;
       for (var i = regions.length - 1; i >= 0; i--) {
-        if (pointInPoly(x, y, regions[i].poly)) return regions[i];
+        if (pointInPoly(pt.x, pt.y, regions[i].poly)) return regions[i];
       }
+      return null;
+    }
+
+    // Ближайшая зона в пределах maxCssPx от пальца/курсора: спасает тонкие стенки и дно.
+    function nearestRegion(clientX, clientY, maxCssPx) {
+      var regions = state.lastRegions || [];
+      if (!regions.length) return null;
+      var pt = toLogical(clientX, clientY);
+      if (!pt) return null;
+      var maxLogical = (maxCssPx == null ? 18 : maxCssPx) * pt.frame.w / pt.rect.width;
+      var best = null, bestD = Infinity;
+      for (var i = regions.length - 1; i >= 0; i--) {
+        var reg = regions[i];
+        var b = reg.bounds;
+        if (!b) continue;
+        var dx = pt.x < b.minX ? b.minX - pt.x : (pt.x > b.maxX ? pt.x - b.maxX : 0);
+        var dy = pt.y < b.minY ? b.minY - pt.y : (pt.y > b.maxY ? pt.y - b.maxY : 0);
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < bestD) {
+          bestD = d;
+          best = reg;
+        }
+      }
+      if (best && bestD <= maxLogical) return best;
       return null;
     }
 
     return {
       render: render,
       hitTest: hitTest,
+      nearestRegion: nearestRegion,
       reset: reset,
       setHighlight: function (key) {
         state.highlightKey = key || null;
       },
-      getRegion: function (key) {
+      // preferId — индекс конкретного полигона, по которому попал курсор/палец:
+      // у одного ключа (стенка, дно) бывает несколько областей с разными пояснениями.
+      getRegion: function (key, preferId) {
         var regions = state.lastRegions || [];
-        for (var i = 0; i < regions.length; i++) {
+        if (typeof preferId === 'number' && regions[preferId] && regions[preferId].key === key) {
+          return regions[preferId];
+        }
+        for (var i = regions.length - 1; i >= 0; i--) {
           if (regions[i].key === key) return regions[i];
         }
         return null;
       },
       getLogicalSize: function () {
         return { width: SCENE_W, height: SCENE_H };
-      }
+      },
+      getFrame: function () {
+        return { x: state.frame.x, y: state.frame.y, width: state.frame.w, height: state.frame.h, narrow: state.narrow };
+      },
+      isNarrow: function () { return state.narrow; }
     };
   }
 
@@ -944,6 +1225,8 @@
     createSceneRenderer: createSceneRenderer,
     thermalRgb: thermalRgb,
     thermalCss: thermalCss,
-    T_STOPS: T_STOPS
+    T_STOPS: T_STOPS,
+    CROP_WIDTH: CROP_WIDTH,
+    MINI_FRAME: MINI_FRAME
   };
 })(typeof window !== 'undefined' ? window : globalThis);
